@@ -1,0 +1,19 @@
+{
+  "entity": {
+    "button": {
+      "finish": {
+        "default": "mdi:check-all"
+      }
+    },
+    "select": {
+      "decision": {
+        "default": "mdi:compare",
+        "state": {
+          "a": "mdi:alpha-a-box",
+          "b": "mdi:alpha-b-box",
+          "c": "mdi:alpha-c-box"
+        }
+      }
+    }
+  }
+}

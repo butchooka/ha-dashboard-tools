@@ -1,0 +1,455 @@
+"""Assistant for projects."""
+
+import asyncio
+from collections.abc import Coroutine
+from typing import Any, override
+
+import probatio
+
+from homeassistant.config_entries import (
+    SOURCE_USER,
+    ConfigEntry,
+    ConfigEntryState,
+    ConfigFlow,
+    ConfigFlowResult,
+    ConfigSubentryFlow,
+    FlowType,
+    SubentryFlowContext,
+    SubentryFlowResult,
+)
+from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
+from homeassistant.util.ulid import ulid_now
+
+from . import home
+from .board import DECISIONS_PATH, REPORT_PATH
+from .const import (
+    CONF_GOAL,
+    CONF_SOURCE,
+    CONF_TARGET,
+    DOMAIN,
+    LOGGER,
+    SUBENTRY_PROJECT,
+    Goal,
+)
+from .project import (
+    Analysis,
+    Project,
+    Saved,
+    ToolsConfigEntry,
+    async_analyze,
+    project_subentries,
+    saved_decisions,
+)
+from .report import (
+    conversion_notes,
+    coverage,
+    findings_list,
+    findings_summary,
+    places_text,
+    question_title,
+)
+from .rules import Family
+from .texts import Texts
+from .walk import entity_ids
+
+# Long enough to see how often sensors change, short enough to wait for it.
+MEASURE_SECONDS = 30
+
+
+class DashboardToolsConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Add the list of projects."""
+
+    VERSION = 1
+    MINOR_VERSION = 1
+
+    @classmethod
+    @callback
+    @override
+    def async_get_supported_subentry_types(
+        cls, config_entry: ConfigEntry
+    ) -> dict[str, type[ConfigSubentryFlow]]:
+        """Return the flow for a project."""
+        return {SUBENTRY_PROJECT: ProjectSubentryFlow}
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Explain what this does before the first project."""
+        if user_input is None:
+            return self.async_show_form(
+                step_id="user", data_schema=probatio.Schema({}), last_step=False
+            )
+        texts = await Texts.async_create(self.hass)
+        return self.async_create_entry(title=texts.option("board", "title"), data={})
+
+    @override
+    async def async_on_create_entry(self, result: ConfigFlowResult) -> ConfigFlowResult:
+        """Continue with the first project."""
+        flow = await self.hass.config_entries.subentries.async_init(
+            (result["result"].entry_id, SUBENTRY_PROJECT),
+            context=SubentryFlowContext(source=SOURCE_USER),
+        )
+        result["next_flow"] = (FlowType.CONFIG_SUBENTRIES_FLOW, flow["flow_id"])
+        return result
+
+
+class ProjectSubentryFlow(ConfigSubentryFlow):
+    """Check or convert a dashboard, or change an existing project."""
+
+    def __init__(self) -> None:
+        """Initialize."""
+        self._data: dict[str, Any] = {}
+        self._saved = Saved()
+        self._titles: dict[str, str] = {}
+        self._texts: dict[str, str] = {}
+        self._useful = False
+        self._work: asyncio.Task[Any] | None = None
+
+    # Step 1: which dashboard, and what to do with it
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Choose the dashboard and the goal."""
+        entry: ToolsConfigEntry = self._get_entry()
+        if entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="not_loaded")
+        dashboards = [
+            item
+            for item in await home.async_list(self.hass)
+            if not item.empty and item.path not in self._targets()
+        ]
+        if not dashboards:
+            return self.async_abort(reason="no_dashboard")
+        self._titles = {item.path: item.title for item in dashboards}
+        if user_input is not None:
+            self._data = dict(user_input)
+            self._saved = Saved()
+            family = entry.runtime_data.rules.families.get(user_input[CONF_GOAL])
+            if (
+                family
+                and family.resource
+                and not await self._async_is_installed(family)
+            ):
+                return await self.async_step_card_missing()
+            return await self.async_step_analyze()
+        schema = probatio.Schema(
+            {
+                probatio.Required(CONF_SOURCE, default=dashboards[0].path): _options(
+                    self._titles
+                ),
+                probatio.Required(CONF_GOAL, default=Goal.CHECK.value): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[goal.value for goal in Goal],
+                        mode=SelectSelectorMode.LIST,
+                        translation_key="goal",
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(schema, self._data),
+            last_step=False,
+        )
+
+    def _targets(self) -> set[str]:
+        """Return the dashboards which other projects write."""
+        return {
+            subentry.data[CONF_TARGET]
+            for subentry in project_subentries(self._get_entry())
+        }
+
+    async def _async_is_installed(self, family: Family) -> bool:
+        """Return True if the cards of a family are available."""
+        snapshot = await home.async_snapshot(self.hass)
+        return family.repository.lower() in snapshot.versions or any(
+            str(family.resource) in resource.url.lower()
+            for resource in snapshot.resources
+        )
+
+    async def async_step_card_missing(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Show where to get the cards. They are not installed automatically."""
+        rules = self._get_entry().runtime_data.rules
+        family = rules.families[self._data[CONF_GOAL]]
+        owner, _, repository = family.repository.partition("/")
+        link = (
+            "https://my.home-assistant.io/redirect/marketplace_repository/"
+            f"?owner={owner}&repository={repository}&category=plugin"
+        )
+        return self.async_show_menu(
+            step_id="card_missing",
+            menu_options=["user"],
+            description_placeholders={"name": family.name, "link": link},
+        )
+
+    # Step 2: read, measure, and calculate
+
+    async def async_step_analyze(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Look at the dashboard, for a check together with its load."""
+        return self._show_work("analyze", "analyzing", self._async_analyze())
+
+    async def _async_analyze(self) -> Analysis:
+        """Measure the load, and calculate the new dashboard."""
+        if self._data[CONF_GOAL] == Goal.CHECK:
+            self._saved.changes = await home.async_measure(
+                self.hass, MEASURE_SECONDS, self.async_update_progress
+            )
+        rules = self._get_entry().runtime_data.rules
+        return await async_analyze(self.hass, rules, self._data, self._saved)
+
+    def _show_work(
+        self, step_id: str, action: str, work: Coroutine[Any, Any, Any]
+    ) -> SubentryFlowResult:
+        """Start some work, or show the next step if it is done."""
+        if self._work is None:
+            self._work = self.hass.async_create_task(work, f"{DOMAIN} {action}")
+        else:
+            work.close()
+        if not self._work.done():
+            return self.async_show_progress(
+                step_id=step_id, progress_action=action, progress_task=self._work
+            )
+        return self.async_show_progress_done(next_step_id=f"{step_id}_done")
+
+    async def async_step_analyze_done(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Check if everything went well."""
+        assert self._work is not None
+        work, self._work = self._work, None
+        if error := work.exception():
+            LOGGER.error("The dashboard could not be read", exc_info=error)
+            return self.async_abort(
+                reason="failed", description_placeholders={"error": str(error)}
+            )
+        analysis: Analysis = work.result()
+        texts = await Texts.async_create(self.hass)
+        self._saved.decisions = saved_decisions(analysis.result.decisions, texts)
+        self._useful = _is_useful(analysis)
+        self._texts = {
+            "dashboard": self._titles[self._data[CONF_SOURCE]],
+            "summary": _summary(analysis, texts),
+            "details": _details(analysis, texts),
+        }
+        return await self.async_step_result()
+
+    async def async_step_result(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Show what was found, before anything is written."""
+        options = ["target"] if self._useful else []
+        if self._texts["details"]:
+            options.append("details")
+        return self.async_show_menu(
+            step_id="result",
+            menu_options=[*options, "user"],
+            description_placeholders=self._texts,
+        )
+
+    async def async_step_details(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Show the complete list, which can be long."""
+        return self.async_show_menu(
+            step_id="details",
+            menu_options=["result"],
+            description_placeholders=self._texts,
+        )
+
+    # Step 3: where to write the new dashboard
+
+    async def async_step_target(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Choose an empty dashboard. An integration cannot create one itself."""
+        targets = {
+            item.path: item.title
+            for item in await home.async_list(self.hass)
+            if item.editable and item.empty and item.path not in self._targets()
+        }
+        if not targets:
+            return self.async_show_menu(
+                step_id="no_target", menu_options=["target", "result"]
+            )
+        # Somebody could have used the dashboard in the meantime.
+        if user_input is not None and user_input[CONF_TARGET] in targets:
+            return await self._async_finish(user_input[CONF_TARGET])
+        return self.async_show_form(
+            step_id="target",
+            data_schema=probatio.Schema(
+                {
+                    probatio.Required(
+                        CONF_TARGET, default=next(iter(targets))
+                    ): _options(targets)
+                }
+            ),
+        )
+
+    async def async_step_no_target(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Look for an empty dashboard again."""
+        return await self.async_step_target()
+
+    async def _async_finish(self, target: str) -> SubentryFlowResult:
+        """Create the project. The dashboard is written as soon as its entities exist."""
+        key = ulid_now()
+        store = self._get_entry().runtime_data.store
+        store.projects[key] = self._saved
+        await store.async_save()
+        texts = await Texts.async_create(self.hass)
+        goal = texts.option("goal_short", self._data[CONF_GOAL])
+        return self.async_create_entry(
+            title=f"{self._titles[self._data[CONF_SOURCE]]}: {goal}",
+            data={**self._data, CONF_TARGET: target},
+            unique_id=key,
+            description_placeholders={
+                "decisions": f"/{target}/{DECISIONS_PATH}",
+                "report": f"/{target}/{REPORT_PATH}",
+            },
+        )
+
+    # An existing project
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Show the state of a project."""
+        entry: ToolsConfigEntry = self._get_entry()
+        if entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="not_loaded")
+        project = self._project()
+        texts = await Texts.async_create(self.hass)
+        answers = "\n".join(
+            f"- {item.title}: **{project.answer(item).upper()}**"
+            for item in project.saved.decisions
+        )
+        return self.async_show_menu(
+            step_id="reconfigure",
+            menu_options=["rewrite", "finish"],
+            description_placeholders={
+                "title": project.subentry.title,
+                "answers": answers or texts.option("board", "no_decisions"),
+                "decisions": f"/{project.target}/{DECISIONS_PATH}",
+                "report": f"/{project.target}/{REPORT_PATH}",
+            },
+        )
+
+    def _project(self) -> Project:
+        """Return the project of this flow."""
+        entry: ToolsConfigEntry = self._get_entry()
+        subentry = self._get_reconfigure_subentry()
+        return entry.runtime_data.projects[subentry.subentry_id]
+
+    async def async_step_rewrite(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Read the original again, and write the new dashboard."""
+        return self._show_work("rewrite", "rewriting", self._async_rewrite())
+
+    async def _async_rewrite(self) -> None:
+        """Measure again, and overwrite the new dashboard."""
+        project = self._project()
+        if project.goal is Goal.CHECK:
+            project.saved.changes = await home.async_measure(
+                self.hass, MEASURE_SECONDS, self.async_update_progress
+            )
+        await project.async_write(force=True)
+
+    async def async_step_rewrite_done(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Show if the dashboard was written."""
+        assert self._work is not None
+        if error := self._work.exception():
+            if not isinstance(error, HomeAssistantError):
+                LOGGER.error("The dashboard could not be written", exc_info=error)
+            return self.async_abort(
+                reason="failed", description_placeholders={"error": str(error)}
+            )
+        return self.async_abort(reason="rewritten")
+
+    async def async_step_finish(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Remove the views to decide, after a last question."""
+        if user_input is None:
+            return self.async_show_form(
+                step_id="finish", data_schema=probatio.Schema({})
+            )
+        subentry = self._get_reconfigure_subentry()
+        self.hass.config_entries.async_remove_subentry(
+            self._get_entry(), subentry.subentry_id
+        )
+        return self.async_abort(reason="finished")
+
+
+def _is_useful(analysis: Analysis) -> bool:
+    """Return True if there is a reason for a new dashboard."""
+    if analysis.findings is not None:
+        return bool(analysis.findings)
+    return bool(analysis.result.converted or analysis.result.decisions)
+
+
+def _summary(analysis: Analysis, texts: Texts) -> str:
+    """Return the most important numbers."""
+    if analysis.findings is not None:
+        return findings_summary(analysis.findings, texts)
+    if not _is_useful(analysis):
+        return texts.option("report", "nothing_to_convert")
+    known = frozenset(analysis.snapshot.entities)
+    return coverage(
+        analysis.result,
+        len(analysis.source.get("views", ())),
+        len(entity_ids(analysis.source, known) & known),
+        texts,
+    )
+
+
+def _details(analysis: Analysis, texts: Texts) -> str:
+    """Return the findings, or what has to be decided."""
+    if analysis.findings is not None:
+        return findings_list(analysis.findings, texts)
+    parts = []
+    if decisions := analysis.result.decisions:
+        title = texts.option("board", "decisions")
+        items = [
+            f"- **{question_title(item, texts)}** – {places_text(item.places, texts)}"
+            for item in decisions
+        ]
+        parts.append(f"**{title}**\n\n" + "\n".join(items))
+    parts.extend(
+        f"**{texts.option('report', f'{key}_title')}**\n\n{text}"
+        for key, text in conversion_notes(analysis.result, texts)
+        if key in ("unknown", "missing")
+    )
+    return "\n\n".join(parts)
+
+
+def _options(titles: dict[str, str]) -> SelectSelector:
+    """Return a list of dashboards to choose from."""
+    names = list(titles.values())
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=[
+                SelectOptionDict(
+                    value=path,
+                    label=title if names.count(title) == 1 else f"{title} ({path})",
+                )
+                for path, title in titles.items()
+            ],
+            mode=SelectSelectorMode.DROPDOWN,
+        )
+    )

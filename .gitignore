@@ -1,0 +1,29 @@
+# Private data
+private/
+*.local.*
+secrets.yaml
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Home Assistant runtime
+.storage/
+*.db
+*.db-*
+*.log*
+
+# Build and tools
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+
+# System and editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/

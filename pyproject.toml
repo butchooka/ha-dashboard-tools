@@ -1,0 +1,51 @@
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# Let Home Assistant install its httpx alias before respx is imported.
+addopts = "-p no:respx"
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+allowed-confusables = ["–"]
+select = [
+  "ASYNC", # flake8-async
+  "B",     # flake8-bugbear
+  "C4",    # flake8-comprehensions
+  "D",     # pydocstyle
+  "DTZ",   # flake8-datetimez
+  "E",     # pycodestyle
+  "F",     # pyflakes
+  "I",     # isort
+  "PIE",   # flake8-pie
+  "PL",    # pylint
+  "RET",   # flake8-return
+  "RUF",   # ruff specific rules
+  "SIM",   # flake8-simplify
+  "T20",   # flake8-print
+  "UP",    # pyupgrade
+  "W",     # pycodestyle
+]
+ignore = [
+  "D203",    # One blank line before class, conflicts with D211
+  "D213",    # Summary on the second line, conflicts with D212
+  "E501",    # Line too long, the formatter takes care of code
+  "PLR0911", # Too many return statements
+  "PLR0912", # Too many branches
+  "PLR0913", # Too many arguments
+  "PLR0915", # Too many statements
+  "PLR2004", # Magic value used in comparison
+  "PLW2901", # Loop variable overwritten
+]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*" = ["T20"]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+known-first-party = ["custom_components", "homeassistant", "tests"]
+combine-as-imports = true
+split-on-trailing-comma = false

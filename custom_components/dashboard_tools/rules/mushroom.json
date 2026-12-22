@@ -1,0 +1,862 @@
+{
+  "family": "mushroom",
+  "name": "Mushroom",
+  "repository": "piitaya/lovelace-mushroom",
+  "resource": "mushroom",
+  "versions": {
+    "from": "5.0.0",
+    "below": "6.0.0"
+  },
+  "checked": {
+    "version": "5.5.0",
+    "date": "2026-12-22"
+  },
+  "source": "https://github.com/piitaya/lovelace-mushroom/tree/main/docs",
+  "cards": {
+    "custom:mushroom-light-card": {
+      "kind": "entity",
+      "write": ["light"],
+      "keys": ["collapsible_controls", "double_tap_action", "entity", "fill_container", "hold_action", "icon", "icon_color", "icon_type", "layout", "name", "primary_info", "secondary_info", "show_brightness_control", "show_color_control", "show_color_temp_control", "tap_action", "use_light_color"],
+      "defaults": {
+        "layout": "default",
+        "fill_container": false,
+        "primary_info": "name",
+        "secondary_info": "state",
+        "icon_type": "icon",
+        "show_brightness_control": false,
+        "show_color_temp_control": false,
+        "show_color_control": false,
+        "use_light_color": false,
+        "collapsible_controls": false
+      },
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "color": "icon_color",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "vertical": {
+          "key": "layout",
+          "value": "vertical"
+        },
+        "picture": {
+          "key": "icon_type",
+          "value": "entity-picture"
+        },
+        "hide_state": {
+          "key": "secondary_info",
+          "value": "none"
+        },
+        "content": {
+          "key": "secondary_info",
+          "kind": "content",
+          "values": {
+            "last_changed": "last-changed",
+            "last_updated": "last-updated",
+            "state": "state"
+          }
+        }
+      },
+      "features": {
+        "light-brightness": {
+          "key": "show_brightness_control",
+          "value": true
+        },
+        "light-color-temp": {
+          "key": "show_color_temp_control",
+          "value": true
+        },
+        "light-color": {
+          "key": "show_color_control",
+          "value": true
+        }
+      },
+      "lost": ["collapsible_controls", "fill_container", "icon_type", "layout", "primary_info", "secondary_info", "use_light_color"]
+    },
+    "custom:mushroom-climate-card": {
+      "kind": "entity",
+      "write": ["climate"],
+      "keys": ["collapsible_controls", "double_tap_action", "entity", "fill_container", "hold_action", "hvac_modes", "icon", "icon_type", "layout", "name", "primary_info", "secondary_info", "show_temperature_control", "tap_action"],
+      "defaults": {
+        "layout": "default",
+        "fill_container": false,
+        "primary_info": "name",
+        "secondary_info": "state",
+        "icon_type": "icon",
+        "show_temperature_control": false,
+        "collapsible_controls": false
+      },
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "vertical": {
+          "key": "layout",
+          "value": "vertical"
+        },
+        "picture": {
+          "key": "icon_type",
+          "value": "entity-picture"
+        },
+        "hide_state": {
+          "key": "secondary_info",
+          "value": "none"
+        },
+        "content": {
+          "key": "secondary_info",
+          "kind": "content",
+          "values": {
+            "last_changed": "last-changed",
+            "last_updated": "last-updated",
+            "state": "state"
+          }
+        }
+      },
+      "features": {
+        "target-temperature": {
+          "key": "show_temperature_control",
+          "value": true
+        },
+        "climate-hvac-modes": {
+          "key": "hvac_modes",
+          "option": "hvac_modes",
+          "attribute": "hvac_modes"
+        }
+      },
+      "lost": ["collapsible_controls", "fill_container", "icon_type", "layout", "primary_info", "secondary_info"]
+    },
+    "custom:mushroom-cover-card": {
+      "kind": "entity",
+      "write": ["cover"],
+      "keys": ["double_tap_action", "entity", "fill_container", "hold_action", "icon", "icon_color", "icon_type", "layout", "name", "primary_info", "secondary_info", "show_buttons_control", "show_position_control", "show_tilt_position_control", "tap_action"],
+      "defaults": {
+        "layout": "default",
+        "fill_container": false,
+        "primary_info": "name",
+        "secondary_info": "state",
+        "icon_type": "icon",
+        "show_buttons_control": false,
+        "show_position_control": false,
+        "show_tilt_position_control": false
+      },
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "color": "icon_color",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "vertical": {
+          "key": "layout",
+          "value": "vertical"
+        },
+        "picture": {
+          "key": "icon_type",
+          "value": "entity-picture"
+        },
+        "hide_state": {
+          "key": "secondary_info",
+          "value": "none"
+        },
+        "content": {
+          "key": "secondary_info",
+          "kind": "content",
+          "values": {
+            "last_changed": "last-changed",
+            "last_updated": "last-updated",
+            "state": "state"
+          }
+        }
+      },
+      "features": {
+        "cover-open-close": {
+          "key": "show_buttons_control",
+          "value": true
+        },
+        "cover-position": {
+          "key": "show_position_control",
+          "value": true
+        },
+        "cover-tilt-position": {
+          "key": "show_tilt_position_control",
+          "value": true
+        }
+      },
+      "lost": ["fill_container", "icon_type", "layout", "primary_info", "secondary_info"]
+    },
+    "custom:mushroom-media-player-card": {
+      "kind": "entity",
+      "write": ["media_player"],
+      "keys": ["collapsible_controls", "double_tap_action", "entity", "fill_container", "hold_action", "icon", "icon_color", "icon_type", "layout", "media_controls", "name", "primary_info", "secondary_info", "show_volume_level", "tap_action", "use_media_info", "volume_controls"],
+      "defaults": {
+        "layout": "default",
+        "fill_container": false,
+        "primary_info": "name",
+        "secondary_info": "state",
+        "icon_type": "icon",
+        "use_media_info": false,
+        "show_volume_level": false,
+        "collapsible_controls": false
+      },
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "color": "icon_color",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "vertical": {
+          "key": "layout",
+          "value": "vertical"
+        },
+        "picture": {
+          "key": "icon_type",
+          "value": "entity-picture"
+        },
+        "hide_state": {
+          "key": "secondary_info",
+          "value": "none"
+        },
+        "content": {
+          "key": "secondary_info",
+          "kind": "content",
+          "values": {
+            "last_changed": "last-changed",
+            "last_updated": "last-updated",
+            "state": "state"
+          }
+        }
+      },
+      "features": {
+        "media-player-playback": {
+          "key": "media_controls",
+          "option": "controls",
+          "names": {
+            "turn_on": "on_off",
+            "turn_off": "on_off",
+            "power": "on_off",
+            "shuffle": "shuffle",
+            "media_previous_track": "previous",
+            "media_play_pause": "play_pause_stop",
+            "media_play": "play_pause_stop",
+            "media_pause": "play_pause_stop",
+            "media_stop": "play_pause_stop",
+            "media_next_track": "next",
+            "repeat": "repeat"
+          },
+          "default": ["on_off", "previous", "play_pause_stop", "next"]
+        },
+        "media-player-volume-slider": {
+          "key": "volume_controls",
+          "item": "volume_set",
+          "with": {
+            "show_mute_button": "volume_mute"
+          }
+        },
+        "media-player-volume-buttons": {
+          "key": "volume_controls",
+          "item": "volume_buttons",
+          "with": {
+            "show_mute_button": "volume_mute"
+          }
+        }
+      },
+      "lost": ["collapsible_controls", "fill_container", "icon_type", "layout", "primary_info", "secondary_info", "show_volume_level", "use_media_info"]
+    },
+    "custom:mushroom-fan-card": {
+      "kind": "entity",
+      "write": ["fan"],
+      "keys": ["collapsible_controls", "double_tap_action", "entity", "fill_container", "hold_action", "icon", "icon_animation", "icon_color", "icon_type", "layout", "name", "primary_info", "secondary_info", "show_direction_control", "show_oscillate_control", "show_percentage_control", "tap_action"],
+      "defaults": {
+        "layout": "default",
+        "fill_container": false,
+        "primary_info": "name",
+        "secondary_info": "state",
+        "icon_type": "icon",
+        "icon_animation": false,
+        "show_percentage_control": false,
+        "show_oscillate_control": false,
+        "show_direction_control": false,
+        "collapsible_controls": false
+      },
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "color": "icon_color",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "vertical": {
+          "key": "layout",
+          "value": "vertical"
+        },
+        "picture": {
+          "key": "icon_type",
+          "value": "entity-picture"
+        },
+        "hide_state": {
+          "key": "secondary_info",
+          "value": "none"
+        },
+        "content": {
+          "key": "secondary_info",
+          "kind": "content",
+          "values": {
+            "last_changed": "last-changed",
+            "last_updated": "last-updated",
+            "state": "state"
+          }
+        }
+      },
+      "features": {
+        "fan-speed": {
+          "key": "show_percentage_control",
+          "value": true
+        },
+        "fan-oscillate": {
+          "key": "show_oscillate_control",
+          "value": true
+        },
+        "fan-direction": {
+          "key": "show_direction_control",
+          "value": true
+        }
+      },
+      "lost": ["collapsible_controls", "fill_container", "icon_animation", "icon_type", "layout", "primary_info", "secondary_info"]
+    },
+    "custom:mushroom-humidifier-card": {
+      "kind": "entity",
+      "write": ["humidifier"],
+      "keys": ["collapsible_controls", "double_tap_action", "entity", "fill_container", "hold_action", "icon", "icon_color", "icon_type", "layout", "name", "primary_info", "secondary_info", "show_target_humidity_control", "tap_action"],
+      "defaults": {
+        "layout": "default",
+        "fill_container": false,
+        "primary_info": "name",
+        "secondary_info": "state",
+        "icon_type": "icon",
+        "show_target_humidity_control": false,
+        "collapsible_controls": false
+      },
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "color": "icon_color",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "vertical": {
+          "key": "layout",
+          "value": "vertical"
+        },
+        "picture": {
+          "key": "icon_type",
+          "value": "entity-picture"
+        },
+        "hide_state": {
+          "key": "secondary_info",
+          "value": "none"
+        },
+        "content": {
+          "key": "secondary_info",
+          "kind": "content",
+          "values": {
+            "last_changed": "last-changed",
+            "last_updated": "last-updated",
+            "state": "state"
+          }
+        }
+      },
+      "features": {
+        "target-humidity": {
+          "key": "show_target_humidity_control",
+          "value": true
+        }
+      },
+      "lost": ["collapsible_controls", "fill_container", "icon_type", "layout", "primary_info", "secondary_info"]
+    },
+    "custom:mushroom-lock-card": {
+      "kind": "entity",
+      "write": ["lock"],
+      "keys": ["double_tap_action", "entity", "fill_container", "hold_action", "icon", "icon_type", "layout", "name", "primary_info", "secondary_info", "tap_action"],
+      "defaults": {
+        "layout": "default",
+        "fill_container": false,
+        "primary_info": "name",
+        "secondary_info": "state",
+        "icon_type": "icon"
+      },
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "vertical": {
+          "key": "layout",
+          "value": "vertical"
+        },
+        "picture": {
+          "key": "icon_type",
+          "value": "entity-picture"
+        },
+        "hide_state": {
+          "key": "secondary_info",
+          "value": "none"
+        },
+        "content": {
+          "key": "secondary_info",
+          "kind": "content",
+          "values": {
+            "last_changed": "last-changed",
+            "last_updated": "last-updated",
+            "state": "state"
+          }
+        }
+      },
+      "features": {
+        "lock-commands": {
+          "always": true
+        },
+        "lock-open-door": {
+          "always": true,
+          "read": false
+        }
+      },
+      "lost": ["fill_container", "icon_type", "layout", "primary_info", "secondary_info"]
+    },
+    "custom:mushroom-number-card": {
+      "kind": "entity",
+      "write": ["number", "input_number"],
+      "keys": ["display_mode", "double_tap_action", "entity", "fill_container", "hold_action", "icon", "icon_color", "icon_type", "layout", "name", "primary_info", "secondary_info", "tap_action"],
+      "defaults": {
+        "layout": "default",
+        "fill_container": false,
+        "primary_info": "name",
+        "secondary_info": "state",
+        "icon_type": "icon",
+        "display_mode": "slider"
+      },
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "color": "icon_color",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "vertical": {
+          "key": "layout",
+          "value": "vertical"
+        },
+        "picture": {
+          "key": "icon_type",
+          "value": "entity-picture"
+        },
+        "hide_state": {
+          "key": "secondary_info",
+          "value": "none"
+        },
+        "content": {
+          "key": "secondary_info",
+          "kind": "content",
+          "values": {
+            "last_changed": "last-changed",
+            "last_updated": "last-updated",
+            "state": "state"
+          }
+        }
+      },
+      "features": {
+        "numeric-input": {
+          "always": true,
+          "key": "display_mode",
+          "option": "style",
+          "default": "slider"
+        }
+      },
+      "lost": ["fill_container", "icon_type", "layout", "primary_info", "secondary_info"]
+    },
+    "custom:mushroom-select-card": {
+      "kind": "entity",
+      "write": ["select", "input_select"],
+      "keys": ["double_tap_action", "entity", "fill_container", "hold_action", "icon", "icon_color", "icon_type", "layout", "name", "primary_info", "secondary_info", "tap_action"],
+      "defaults": {
+        "layout": "default",
+        "fill_container": false,
+        "primary_info": "name",
+        "secondary_info": "state",
+        "icon_type": "icon"
+      },
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "color": "icon_color",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "vertical": {
+          "key": "layout",
+          "value": "vertical"
+        },
+        "picture": {
+          "key": "icon_type",
+          "value": "entity-picture"
+        },
+        "hide_state": {
+          "key": "secondary_info",
+          "value": "none"
+        },
+        "content": {
+          "key": "secondary_info",
+          "kind": "content",
+          "values": {
+            "last_changed": "last-changed",
+            "last_updated": "last-updated",
+            "state": "state"
+          }
+        }
+      },
+      "features": {
+        "select-options": {
+          "always": true
+        }
+      },
+      "lost": ["fill_container", "icon_type", "layout", "primary_info", "secondary_info"]
+    },
+    "custom:mushroom-vacuum-card": {
+      "kind": "entity",
+      "write": ["vacuum"],
+      "keys": ["commands", "double_tap_action", "entity", "fill_container", "hold_action", "icon", "icon_animation", "icon_color", "icon_type", "layout", "name", "primary_info", "secondary_info", "tap_action"],
+      "defaults": {
+        "layout": "default",
+        "fill_container": false,
+        "primary_info": "name",
+        "secondary_info": "state",
+        "icon_type": "icon",
+        "icon_animation": false
+      },
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "color": "icon_color",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "vertical": {
+          "key": "layout",
+          "value": "vertical"
+        },
+        "picture": {
+          "key": "icon_type",
+          "value": "entity-picture"
+        },
+        "hide_state": {
+          "key": "secondary_info",
+          "value": "none"
+        },
+        "content": {
+          "key": "secondary_info",
+          "kind": "content",
+          "values": {
+            "last_changed": "last-changed",
+            "last_updated": "last-updated",
+            "state": "state"
+          }
+        }
+      },
+      "features": {
+        "vacuum-commands": {
+          "key": "commands",
+          "option": "commands",
+          "default": ["start_pause", "stop", "return_home"]
+        }
+      },
+      "lost": ["fill_container", "icon_animation", "icon_type", "layout", "primary_info", "secondary_info"]
+    },
+    "custom:mushroom-alarm-control-panel-card": {
+      "kind": "entity",
+      "write": ["alarm_control_panel"],
+      "keys": ["double_tap_action", "entity", "fill_container", "hold_action", "icon", "icon_type", "layout", "name", "primary_info", "secondary_info", "states", "tap_action"],
+      "defaults": {
+        "layout": "default",
+        "fill_container": false,
+        "primary_info": "name",
+        "secondary_info": "state",
+        "icon_type": "icon"
+      },
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "vertical": {
+          "key": "layout",
+          "value": "vertical"
+        },
+        "picture": {
+          "key": "icon_type",
+          "value": "entity-picture"
+        },
+        "hide_state": {
+          "key": "secondary_info",
+          "value": "none"
+        },
+        "content": {
+          "key": "secondary_info",
+          "kind": "content",
+          "values": {
+            "last_changed": "last-changed",
+            "last_updated": "last-updated",
+            "state": "state"
+          }
+        }
+      },
+      "features": {
+        "alarm-modes": {
+          "key": "states",
+          "option": "modes",
+          "default": ["armed_home", "armed_away"]
+        }
+      },
+      "lost": ["fill_container", "icon_type", "layout", "primary_info", "secondary_info"]
+    },
+    "custom:mushroom-update-card": {
+      "kind": "entity",
+      "write": ["update"],
+      "keys": ["collapsible_controls", "double_tap_action", "entity", "fill_container", "hold_action", "icon", "icon_type", "layout", "name", "primary_info", "secondary_info", "show_buttons_control", "tap_action"],
+      "defaults": {
+        "layout": "default",
+        "fill_container": false,
+        "primary_info": "name",
+        "secondary_info": "state",
+        "icon_type": "icon",
+        "show_buttons_control": false,
+        "collapsible_controls": false
+      },
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "vertical": {
+          "key": "layout",
+          "value": "vertical"
+        },
+        "picture": {
+          "key": "icon_type",
+          "value": "entity-picture"
+        },
+        "hide_state": {
+          "key": "secondary_info",
+          "value": "none"
+        },
+        "content": {
+          "key": "secondary_info",
+          "kind": "content",
+          "values": {
+            "last_changed": "last-changed",
+            "last_updated": "last-updated",
+            "state": "state"
+          }
+        }
+      },
+      "features": {
+        "update-actions": {
+          "key": "show_buttons_control",
+          "value": true
+        }
+      },
+      "lost": ["collapsible_controls", "fill_container", "icon_type", "layout", "primary_info", "secondary_info"]
+    },
+    "custom:mushroom-person-card": {
+      "kind": "entity",
+      "write": ["person"],
+      "keys": ["double_tap_action", "entity", "fill_container", "hold_action", "icon", "icon_type", "layout", "name", "primary_info", "secondary_info", "tap_action"],
+      "defaults": {
+        "layout": "default",
+        "fill_container": false,
+        "primary_info": "name",
+        "secondary_info": "state",
+        "icon_type": "icon"
+      },
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "vertical": {
+          "key": "layout",
+          "value": "vertical"
+        },
+        "picture": {
+          "key": "icon_type",
+          "value": "entity-picture"
+        },
+        "hide_state": {
+          "key": "secondary_info",
+          "value": "none"
+        },
+        "content": {
+          "key": "secondary_info",
+          "kind": "content",
+          "values": {
+            "last_changed": "last-changed",
+            "last_updated": "last-updated",
+            "state": "state"
+          }
+        }
+      },
+      "features": {},
+      "lost": ["fill_container", "icon_type", "layout", "primary_info", "secondary_info"]
+    },
+    "custom:mushroom-entity-card": {
+      "kind": "entity",
+      "write": ["*"],
+      "keys": ["double_tap_action", "entity", "fill_container", "hold_action", "icon", "icon_color", "icon_type", "layout", "name", "primary_info", "secondary_info", "tap_action"],
+      "defaults": {
+        "layout": "default",
+        "fill_container": false,
+        "primary_info": "name",
+        "secondary_info": "state",
+        "icon_type": "icon"
+      },
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "color": "icon_color",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "vertical": {
+          "key": "layout",
+          "value": "vertical"
+        },
+        "picture": {
+          "key": "icon_type",
+          "value": "entity-picture"
+        },
+        "hide_state": {
+          "key": "secondary_info",
+          "value": "none"
+        },
+        "content": {
+          "key": "secondary_info",
+          "kind": "content",
+          "values": {
+            "last_changed": "last-changed",
+            "last_updated": "last-updated",
+            "state": "state"
+          }
+        }
+      },
+      "features": {},
+      "lost": ["fill_container", "icon_type", "layout", "primary_info", "secondary_info"]
+    },
+    "custom:mushroom-template-card": {
+      "kind": "template",
+      "write": ["*"],
+      "keys": ["area", "badge_color", "badge_icon", "badge_text", "color", "double_tap_action", "entity", "entity_id", "features", "features_position", "fill_container", "hold_action", "icon", "icon_color", "icon_double_tap_action", "icon_hold_action", "icon_tap_action", "layout", "multiline_secondary", "picture", "primary", "secondary", "tap_action", "vertical"],
+      "defaults": {
+        "vertical": false,
+        "multiline_secondary": false,
+        "features_position": "bottom"
+      },
+      "native_features": true,
+      "map": {
+        "entity": "entity",
+        "area": "area",
+        "icon": "icon",
+        "color": "color",
+        "features_position": "features_position",
+        "vertical": {
+          "key": "vertical",
+          "value": true
+        },
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "icon_tap": "icon_tap_action",
+        "icon_hold": "icon_hold_action",
+        "icon_double_tap": "icon_double_tap_action"
+      },
+      "lost": ["badge_color", "badge_icon", "badge_text", "entity_id", "multiline_secondary", "picture"]
+    },
+    "custom:mushroom-title-card": {
+      "kind": "heading",
+      "write": ["*"],
+      "keys": ["alignment", "entity_id", "subtitle", "subtitle_tap_action", "title", "title_tap_action"],
+      "map": {
+        "name": "title",
+        "tap": "title_tap_action"
+      },
+      "lost": ["alignment", "entity_id", "subtitle", "subtitle_tap_action"]
+    },
+    "custom:mushroom-chips-card": {
+      "kind": "chips",
+      "keys": ["alignment", "chips"],
+      "lost": ["alignment"]
+    },
+    "custom:mushroom-empty-card": {
+      "kind": "empty",
+      "keys": []
+    },
+    "custom:mushroom-legacy-template-card": {
+      "keys": ["badge_color", "badge_icon", "double_tap_action", "entity", "entity_id", "fill_container", "hold_action", "icon", "icon_color", "icon_type", "layout", "multiline_secondary", "picture", "primary", "primary_info", "secondary", "secondary_info", "tap_action"]
+    }
+  },
+  "badges": {
+    "custom:mushroom-template-badge": {
+      "kind": "badge",
+      "write": ["*"],
+      "keys": ["area", "color", "content", "double_tap_action", "entity", "entity_id", "hold_action", "icon", "label", "picture", "tap_action"],
+      "map": {
+        "entity": "entity",
+        "icon": "icon",
+        "color": "color",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action"
+      },
+      "lost": ["area", "entity_id", "picture"]
+    }
+  },
+  "deprecated": [
+    {
+      "cards": ["custom:mushroom-template-card"],
+      "key": "icon_color",
+      "use": "color",
+      "source": "https://github.com/piitaya/lovelace-mushroom/blob/main/src/cards/template-card/template-card-config.ts"
+    },
+    {
+      "cards": ["custom:mushroom-template-card"],
+      "key": "layout",
+      "use": "vertical",
+      "source": "https://github.com/piitaya/lovelace-mushroom/blob/main/src/cards/template-card/template-card-config.ts"
+    },
+    {
+      "cards": ["custom:mushroom-template-card"],
+      "key": "fill_container",
+      "use": "grid_options",
+      "source": "https://github.com/piitaya/lovelace-mushroom/blob/main/src/cards/template-card/template-card-config.ts"
+    }
+  ]
+}

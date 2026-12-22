@@ -1,0 +1,328 @@
+"""A dashboard which is created from another one, together with all decisions."""
+
+import asyncio
+from collections.abc import Callable, Mapping
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.storage import Store
+
+from . import home
+from .board import decisions_view, report_view, without_tool_views
+from .checks import Checker
+from .const import (
+    CONF_GOAL,
+    CONF_SOURCE,
+    CONF_TARGET,
+    DOMAIN,
+    SUBENTRY_PROJECT,
+    Goal,
+    Letter,
+)
+from .convert import Converter, Result
+from .decisions import Decision
+from .findings import Finding
+from .optimize import optimize
+from .report import question_title
+from .rules import Config, Rules
+from .snapshot import Snapshot
+from .texts import Texts
+from .walk import checksum, entity_ids
+
+_STORE_VERSION = 1
+
+
+@dataclass(slots=True)
+class SavedDecision:
+    """What is needed to show a decision before the dashboard is read again."""
+
+    key: str
+    letters: list[str]
+    default: str
+    title: str
+
+
+@dataclass(slots=True)
+class Saved:
+    """What is remembered about a project."""
+
+    # Answers of the user
+    choices: dict[str, str] = field(default_factory=dict)
+    decisions: list[SavedDecision] = field(default_factory=list)
+    # The new dashboard has to be written
+    pending: bool = True
+    # Checksum of what was written, to notice changes by the user
+    written: str | None = None
+    # Changes of entities per minute
+    changes: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
+class Analysis:
+    """Everything that is known about a source dashboard."""
+
+    source: Config
+    snapshot: Snapshot
+    result: Result
+    # None if the dashboard is converted
+    findings: list[Finding] | None
+
+
+async def async_analyze(
+    hass: HomeAssistant,
+    rules: Rules,
+    data: Mapping[str, Any],
+    saved: Saved,
+) -> Analysis:
+    """Read a dashboard, and calculate the new one without writing anything."""
+    source_path, goal = data[CONF_SOURCE], Goal(data[CONF_GOAL])
+    source = await home.async_load(hass, source_path)
+    if source is None:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="source_missing",
+            translation_placeholders={"dashboard": source_path},
+        )
+    snapshot = await home.async_snapshot(hass, saved.changes or None)
+    paths = {"source_path": source_path, "target_path": data.get(CONF_TARGET, "")}
+    if goal is not Goal.CHECK:
+        converter = Converter(rules, goal.value, snapshot, saved.choices, **paths)
+        result = await hass.async_add_executor_job(converter.run, source)
+        return Analysis(source, snapshot, result, None)
+    templates = home.async_read_templates(hass, source)
+
+    def check() -> tuple[list[Finding], Result]:
+        findings = Checker(source, snapshot, rules, templates).run()
+        return findings, optimize(source, findings, snapshot, saved.choices, **paths)
+
+    findings, result = await hass.async_add_executor_job(check)
+    return Analysis(source, snapshot, result, findings)
+
+
+class Project:
+    """Keeps the new dashboard up to date with the decisions."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        runtime: Runtime,
+        subentry: ConfigSubentry,
+        reload: Callable[[], None],
+    ) -> None:
+        """Initialize. Another set of decisions needs a reload."""
+        self._hass = hass
+        self._runtime = runtime
+        self._rules = runtime.rules
+        self._reload = reload
+        self.subentry = subentry
+        self.saved = runtime.store.projects.setdefault(self.key, Saved())
+        self._lock = asyncio.Lock()
+        self._listeners: list[CALLBACK_TYPE] = []
+
+    @property
+    def key(self) -> str:
+        """Return the key under which the project is stored."""
+        return str(self.subentry.unique_id)
+
+    @property
+    def goal(self) -> Goal:
+        """Return what the project does."""
+        return Goal(self.subentry.data[CONF_GOAL])
+
+    @property
+    def target(self) -> str:
+        """Return the path of the new dashboard."""
+        return str(self.subentry.data[CONF_TARGET])
+
+    @callback
+    def async_add_listener(self, listener: CALLBACK_TYPE) -> CALLBACK_TYPE:
+        """Call a function after every change."""
+        self._listeners.append(listener)
+        return lambda: self._listeners.remove(listener)
+
+    def answer(self, decision: SavedDecision) -> str:
+        """Return the current answer of a decision."""
+        chosen = self.saved.choices.get(decision.key)
+        return chosen if chosen in decision.letters else decision.default
+
+    async def async_choose(self, key: str, letter: str) -> None:
+        """Change an answer, and write the new dashboard again."""
+        previous = dict(self.saved.choices)
+        self.saved.choices[key] = Letter(letter).value
+        try:
+            await self.async_write()
+        except HomeAssistantError:
+            self.saved.choices = previous
+            raise
+
+    async def async_write(self, *, force: bool = False) -> None:
+        """Create the new dashboard.
+
+        Manual changes are only overwritten if the user has asked for that.
+        """
+        async with self._lock:
+            current = await home.async_load(self._hass, self.target)
+            if current is None:
+                raise self._error("target_missing")
+            if (
+                not force
+                and not home.is_empty(current)
+                and checksum(current) != self.saved.written
+            ):
+                raise self._error("target_changed")
+            analysis = await async_analyze(
+                self._hass, self._rules, self.subentry.data, self.saved
+            )
+            changed = await self._async_update_decisions(analysis.result.decisions)
+            config = await self._async_build(analysis)
+            await home.async_save(self._hass, self.target, config)
+            self.saved.written = checksum(config)
+            # With other decisions, their entities have to be created before the
+            # dashboard can contain them.
+            self.saved.pending = changed
+            await self._runtime.store.async_save()
+        if changed:
+            self._reload()
+        for listener in list(self._listeners):
+            listener()
+
+    async def _async_update_decisions(self, decisions: list[Decision]) -> bool:
+        """Remember the decisions. Return True if they are different."""
+        texts = await Texts.async_create(self._hass)
+        new = saved_decisions(decisions, texts)
+        changed = [(item.key, item.letters) for item in new] != [
+            (item.key, item.letters) for item in self.saved.decisions
+        ]
+        self.saved.decisions = new
+        return changed
+
+    async def _async_build(self, analysis: Analysis) -> Config:
+        """Return the new dashboard together with the views to decide."""
+        texts = await Texts.async_create(self._hass)
+        result = analysis.result
+        known = frozenset(analysis.snapshot.entities)
+        views = analysis.source.get("views", ())
+        config = {**result.config}
+        # Links can contain the number of a view, so the new ones are the last ones.
+        config["views"] = [
+            *config.get("views", ()),
+            decisions_view(
+                result.decisions,
+                texts,
+                self._entities(),
+                f"/{self.target}/{_first_path(config)}",
+            ),
+            report_view(
+                analysis.findings,
+                result,
+                texts,
+                views=len(views),
+                entities=len(entity_ids(analysis.source, known) & known),
+            ),
+        ]
+        return config
+
+    def _entities(self) -> dict[str, str]:
+        """Return the entities for the decisions, and the button to finish."""
+        registry = er.async_get(self._hass)
+        wanted = [("button", "finish")]
+        wanted.extend(("select", item.key) for item in self.saved.decisions)
+        return {
+            key: entity_id
+            for platform, key in wanted
+            if (
+                entity_id := registry.async_get_entity_id(
+                    platform, DOMAIN, f"{self.key}_{key}"
+                )
+            )
+        }
+
+    async def async_finish(self) -> None:
+        """Remove the views to decide. The new dashboard belongs to the user now."""
+        async with self._lock:
+            await async_remove_tool_views(self._hass, self.target)
+
+    def _error(self, key: str) -> HomeAssistantError:
+        """Return an error for the user."""
+        return HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key=key,
+            translation_placeholders={"dashboard": self.target},
+        )
+
+
+def _first_path(config: Config) -> str:
+    """Return the address of the first view."""
+    views = config.get("views") or [{}]
+    return str(views[0].get("path") or 0)
+
+
+async def async_remove_tool_views(hass: HomeAssistant, path: str) -> None:
+    """Remove the decisions and the report from a dashboard if it still exists."""
+    if (current := await home.async_load(hass, path)) is None:
+        return
+    if (config := without_tool_views(current)) != current:
+        await home.async_save(hass, path, config)
+
+
+def saved_decisions(decisions: list[Decision], texts: Texts) -> list[SavedDecision]:
+    """Return decisions in a form which can be stored."""
+    return [
+        SavedDecision(
+            item.key,
+            [letter.value for letter in item.letters],
+            item.default.value,
+            question_title(item, texts),
+        )
+        for item in decisions
+    ]
+
+
+class ProjectStore:
+    """Remember the answers of all projects."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize."""
+        self._store: Store[dict[str, Any]] = Store(hass, _STORE_VERSION, DOMAIN)
+        self.projects: dict[str, Saved] = {}
+
+    async def async_load(self) -> None:
+        """Read the file."""
+        for key, data in (await self._store.async_load() or {}).items():
+            decisions = [SavedDecision(**item) for item in data.pop("decisions")]
+            self.projects[key] = Saved(**data, decisions=decisions)
+
+    async def async_save(self, wanted: set[str] | None = None) -> None:
+        """Write the file. Only some projects stay if their keys are given."""
+        if wanted is not None:
+            self.projects = {
+                key: saved for key, saved in self.projects.items() if key in wanted
+            }
+        await self._store.async_save(
+            {key: asdict(saved) for key, saved in self.projects.items()}
+        )
+
+    async def async_remove(self) -> None:
+        """Delete the file."""
+        await self._store.async_remove()
+
+
+@dataclass(slots=True)
+class Runtime:
+    """Data of the integration while it is loaded."""
+
+    rules: Rules
+    store: ProjectStore
+    projects: dict[str, Project] = field(default_factory=dict)
+
+
+type ToolsConfigEntry = ConfigEntry[Runtime]
+
+
+def project_subentries(entry: ConfigEntry) -> list[ConfigSubentry]:
+    """Return all projects of the entry."""
+    return list(entry.get_subentries_of_type(SUBENTRY_PROJECT))

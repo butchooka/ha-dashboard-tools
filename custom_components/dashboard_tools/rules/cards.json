@@ -1,0 +1,180 @@
+{
+  "checked": {
+    "date": "2026-12-22"
+  },
+  "cards": {
+    "custom:auto-entities": {
+      "repository": "thomasloven/lovelace-auto-entities",
+      "kind": "filter",
+      "children": "card",
+      "checked": "2.9.1",
+      "keys": ["card", "card_as_row", "card_param", "else", "entities", "entity_ids", "filter", "fire_dom_event", "rename", "show_empty", "sort", "uix_entity_icon_styling", "unique"],
+      "defaults": {
+        "card_param": "entities",
+        "show_empty": true
+      },
+      "successor": {
+        "repository": "Lint-Free-Technology/lovelace-auto-entities",
+        "last_change": "2025-08",
+        "source": "https://github.com/Lint-Free-Technology/lovelace-auto-entities#readme"
+      }
+    },
+    "custom:floorplan-card": {
+      "repository": "ExperienceLovelace/ha-floorplan",
+      "state_templates": true
+    },
+    "custom:button-card": {
+      "repository": "custom-cards/button-card",
+      "kind": "entity",
+      "state_templates": true,
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "color": "color",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "icon_tap": "icon_tap_action",
+        "icon_hold": "icon_hold_action",
+        "icon_double_tap": "icon_double_tap_action",
+        "hide_state": {
+          "key": "show_state",
+          "value": false,
+          "default": false
+        },
+        "picture": {
+          "key": "show_entity_picture",
+          "value": true
+        }
+      },
+      "defaults": {
+        "color": "auto",
+        "show_name": true,
+        "show_icon": true,
+        "show_units": true,
+        "show_label": false,
+        "show_last_changed": false,
+        "show_live_stream": false,
+        "layout": "vertical",
+        "color_type": "icon",
+        "size": "40%"
+      },
+      "lost": ["animation", "aspect_ratio", "card_size", "color_type", "disable_kbd", "entity_picture", "entity_picture_style", "extra_styles", "group_expand", "layout", "live_stream_aspect_ratio", "live_stream_fit_mode", "numeric_precision", "rotate", "section_mode", "show_icon", "show_name", "show_ripple", "show_units", "size", "spinner", "styles", "tooltip", "units", "update_timer", "variables"],
+      "functions": ["confirmation", "custom_fields", "hidden", "icon_press_action", "icon_release_action", "label", "lock", "press_action", "protect", "release_action", "show_label", "show_last_changed", "show_live_stream", "state", "state_display", "template"]
+    },
+    "custom:mini-graph-card": {
+      "repository": "kalkih/mini-graph-card",
+      "native": "sensor",
+      "history": true
+    },
+    "custom:apexcharts-card": {
+      "repository": "RomRider/apexcharts-card",
+      "native": "statistics-graph",
+      "history": true
+    },
+    "custom:history-explorer-card": {
+      "repository": "alexarch21/history-explorer-card",
+      "native": "history-graph",
+      "history": true
+    },
+    "custom:simple-thermostat": {
+      "repository": "nervetattoo/simple-thermostat",
+      "native": "thermostat"
+    },
+    "custom:mini-media-player": {
+      "repository": "kalkih/mini-media-player",
+      "native": "media-control"
+    },
+    "custom:multiple-entity-row": {
+      "repository": "benct/lovelace-multiple-entity-row",
+      "native": "entities"
+    },
+    "custom:slider-entity-row": {
+      "repository": "thomasloven/lovelace-slider-entity-row",
+      "native": "tile"
+    },
+    "custom:layout-card": {
+      "repository": "thomasloven/lovelace-layout-card",
+      "kind": "container",
+      "children": "cards",
+      "native": "grid"
+    },
+    "custom:stack-in-card": {
+      "repository": "custom-cards/stack-in-card",
+      "kind": "container",
+      "children": "cards",
+      "native": "vertical-stack"
+    },
+    "custom:mod-card": {
+      "kind": "container",
+      "children": "card"
+    },
+    "custom:swipe-card": {
+      "repository": "bramkragten/swipe-card",
+      "kind": "container",
+      "children": "cards"
+    },
+    "custom:tabbed-card": {
+      "kind": "container",
+      "children": "tabs"
+    },
+    "custom:expander-card": {
+      "kind": "container",
+      "children": "cards"
+    },
+    "custom:weather-chart-card": {
+      "native": "weather-forecast"
+    },
+    "custom:clock-weather-card": {
+      "native": "weather-forecast"
+    },
+    "custom:digital-clock": {
+      "native": "clock"
+    },
+    "custom:template-entity-row": {
+      "native": "entities"
+    }
+  },
+  "deprecated": [
+    {
+      "cards": ["custom:floorplan-card"],
+      "key": "service_data",
+      "use": "data",
+      "nested": true,
+      "source": "https://github.com/ExperienceLovelace/ha-floorplan/blob/master/src/components/floorplan/lib/floorplan-config.ts"
+    }
+  ],
+  "extension_keys": ["card_mod", "uix", "decluttering_template", "entity_id"],
+  "extensions": {
+    "card-mod": ["card_mod"],
+    "uix": ["uix"],
+    "browser_mod": [],
+    "browser-mod": [],
+    "kiosk-mode": [],
+    "kiosk_mode": [],
+    "swipe-navigation": [],
+    "my-slider": [],
+    "state-switch": [],
+    "custom-brand-icons": [],
+    "material-symbols": [],
+    "hass-hue-icons": [],
+    "fontawesome": [],
+    "config-template-card": []
+  },
+  "state_words": {
+    "unavailable": ["Nicht verfügbar", "Unavailable", "nicht verfügbar"],
+    "unknown": ["Unbekannt", "Unknown", "unbekannt"],
+    "on": ["An", "Ein", "On", "an", "ein", "Eingeschaltet"],
+    "off": ["Aus", "Off", "aus", "Ausgeschaltet"],
+    "open": ["Offen", "Open", "offen", "Geöffnet"],
+    "closed": ["Geschlossen", "Closed", "geschlossen"],
+    "home": ["Zuhause", "Zu Hause", "Home", "zuhause"],
+    "not_home": ["Abwesend", "Away", "Unterwegs", "abwesend"],
+    "locked": ["Verriegelt", "Locked", "Abgeschlossen"],
+    "unlocked": ["Entriegelt", "Unlocked", "Aufgeschlossen"],
+    "playing": ["Wiedergabe", "Playing", "Spielt"],
+    "paused": ["Pausiert", "Paused"],
+    "idle": ["Untätig", "Idle"]
+  }
+}

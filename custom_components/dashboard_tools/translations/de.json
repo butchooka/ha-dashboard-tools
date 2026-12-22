@@ -1,0 +1,438 @@
+{
+  "title": "Dashboard-Werkzeuge",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Dashboard-Werkzeuge",
+        "description": "Prüft Dashboards und baut sie auf Wunsch um: einfacher, sparsamer oder mit anderen Karten.\n\nDas Original wird nur gelesen. Das Ergebnis landet immer in einem neuen Dashboard."
+      }
+    }
+  },
+  "config_subentries": {
+    "project": {
+      "entry_type": "Projekt",
+      "initiate_flow": {
+        "user": "Dashboard prüfen oder umwandeln",
+        "reconfigure": "Einzelheiten und Abschluss"
+      },
+      "step": {
+        "user": {
+          "title": "Dashboard auswählen",
+          "data": {
+            "source": "Dashboard",
+            "goal": "Ziel"
+          },
+          "data_description": {
+            "source": "Wird nur gelesen und nie verändert."
+          }
+        },
+        "card_missing": {
+          "title": "Karten fehlen",
+          "description": "Für diese Umwandlung muss **{name}** installiert sein.\n\n[{name} im Marketplace öffnen]({link})\n\nNach der Installation die Seite im Browser neu laden.",
+          "menu_options": {
+            "user": "Zurück zur Auswahl"
+          }
+        },
+        "result": {
+          "title": "Ergebnis",
+          "description": "**{dashboard}**\n\n{summary}",
+          "menu_options": {
+            "target": "Neues Dashboard erstellen",
+            "details": "Einzelheiten ansehen",
+            "user": "Andere Auswahl"
+          },
+          "menu_option_descriptions": {
+            "target": "Mit allen Empfehlungen, zum Vergleichen und Entscheiden"
+          }
+        },
+        "details": {
+          "title": "Einzelheiten",
+          "description": "{details}",
+          "menu_options": {
+            "result": "Zurück zum Ergebnis"
+          }
+        },
+        "target": {
+          "title": "Neues Dashboard",
+          "description": "Das Ergebnis kommt in dieses leere Dashboard. Das Original bleibt unverändert.",
+          "data": {
+            "target": "Leeres Dashboard"
+          }
+        },
+        "no_target": {
+          "title": "Leeres Dashboard anlegen",
+          "description": "Das Ergebnis braucht ein leeres Dashboard, und eine Integration kann keines anlegen:\n\n1. In einem neuen Tab [Dashboards öffnen](/config/lovelace/dashboards)\n2. **Dashboard hinzufügen** und **Neues Dashboard von Grund auf** wählen\n3. Einen Titel eingeben, speichern und hier weitermachen",
+          "menu_options": {
+            "target": "Weiter",
+            "result": "Zurück zum Ergebnis"
+          }
+        },
+        "reconfigure": {
+          "title": "Einzelheiten",
+          "description": "**{title}**\n\n{answers}\n\n[Entscheidungen öffnen]({decisions})\n\n[Bericht öffnen]({report})",
+          "menu_options": {
+            "rewrite": "Neu berechnen",
+            "finish": "Abschließen"
+          },
+          "menu_option_descriptions": {
+            "rewrite": "Liest das Original erneut und überschreibt das neue Dashboard, auch eigene Änderungen darin",
+            "finish": "Entfernt Entscheidungen und Bericht aus dem neuen Dashboard"
+          }
+        },
+        "finish": {
+          "title": "Projekt abschließen",
+          "description": "Die Ansichten **Entscheidungen** und **Bericht** und dieses Projekt werden entfernt. Alles andere im neuen Dashboard bleibt."
+        }
+      },
+      "progress": {
+        "analyzing": "Das Dashboard wird gelesen. Eine Prüfung zählt 30 Sekunden lang Zustandsänderungen.",
+        "rewriting": "Das neue Dashboard wird geschrieben."
+      },
+      "create_entry": {
+        "default": "Das neue Dashboard ist fertig.\n\n[Entscheidungen öffnen]({decisions})\n\n[Bericht öffnen]({report})"
+      },
+      "abort": {
+        "not_loaded": "Die Integration ist noch nicht geladen. Später noch einmal versuchen.",
+        "no_dashboard": "Es gibt kein Dashboard mit Karten. Automatisch erzeugte Dashboards lassen sich nicht prüfen.",
+        "failed": "Das hat nicht funktioniert. Einzelheiten stehen im Protokoll.\n\n{error}",
+        "rewritten": "Das neue Dashboard ist auf dem aktuellen Stand.",
+        "finished": "Das Projekt ist abgeschlossen. Das neue Dashboard bleibt."
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "finish": {
+        "name": "Abschließen"
+      }
+    },
+    "select": {
+      "decision": {
+        "name": "Entscheidung {number}: {title}",
+        "state": {
+          "a": "A",
+          "b": "B",
+          "c": "C"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "source_missing": {
+      "message": "Das Dashboard {dashboard} gibt es nicht mehr."
+    },
+    "target_missing": {
+      "message": "Das neue Dashboard {dashboard} gibt es nicht mehr."
+    },
+    "target_changed": {
+      "message": "Das neue Dashboard {dashboard} wurde von Hand geändert. Zum Überschreiben beim Projekt \"Neu berechnen\" wählen."
+    }
+  },
+  "issues": {
+    "rules_outdated": {
+      "title": "{name} ist neuer als die Regeln",
+      "description": "Installiert ist {name} {version}. Geprüft sind die Regeln der Dashboard-Werkzeuge mit {checked}. Prüfungen und Umwandlungen können deshalb unvollständig sein, bis es eine neue Version der Dashboard-Werkzeuge gibt."
+    }
+  },
+  "selector": {
+    "goal": {
+      "options": {
+        "check": "Prüfen und vereinfachen",
+        "native": "In native Karten umwandeln",
+        "mushroom": "In Mushroom umwandeln",
+        "bubble": "In Bubble Card umwandeln"
+      }
+    },
+    "goal_short": {
+      "options": {
+        "check": "Prüfung",
+        "native": "nativ",
+        "mushroom": "Mushroom",
+        "bubble": "Bubble Card"
+      }
+    },
+    "group": {
+      "options": {
+        "error": "Fehler",
+        "future": "Zukunft",
+        "load": "Last",
+        "simplify": "Vereinfachung"
+      }
+    },
+    "certainty": {
+      "options": {
+        "certain": "sicher",
+        "likely": "wahrscheinlich",
+        "possible": "möglich"
+      }
+    },
+    "effort": {
+      "options": {
+        "none": "keiner, im neuen Dashboard umgesetzt",
+        "low": "gering, von Hand",
+        "high": "hoch, von Hand"
+      }
+    },
+    "finding_title": {
+      "options": {
+        "filter_empty": "Filter ohne Treffer",
+        "filter_rule_empty": "Filterregel ohne Treffer",
+        "state_word": "Übersetztes Wort statt Zustand",
+        "unknown_key": "Wirkungsloser Schlüssel: [key]",
+        "entity_missing": "Entität fehlt: [entity]",
+        "cards_at_once": "Zwei gleiche Karten gleichzeitig sichtbar",
+        "mapping_differs": "Unterschiedliche Zuordnung in doppelten Karten",
+        "unavailable_hidden": "„Nicht verfügbar“ ist nicht zu erkennen",
+        "same_name": "Zwei Entitäten mit demselben Namen: [name]",
+        "device_offline": "Geräte ohne Verbindung",
+        "deprecated": "Veralteter Schlüssel: [key]",
+        "deprecated_later": "Ab [version] abgekündigt: [key]",
+        "successor": "Nachfolger verfügbar: [card]",
+        "orphaned": "Projekt ohne Updates: [card]",
+        "custom_cards_states": "Zusätzliche Karten nach dem Update auf [version] testen",
+        "masonry": "Ansicht ohne Abschnitte",
+        "template_load": "Aufwendiges Template",
+        "template_load_time": "Aufwendiges Template mit Uhrzeit",
+        "history_long": "Langes Verlaufsdiagramm",
+        "filter_load": "Viele Filterkarten",
+        "resource_twice": "Doppelte Ressource",
+        "resource_unused": "Ungenutzte Ressource",
+        "resource_unused_integration": "Karte einer Integration ungenutzt",
+        "resource_large": "Große Ressource",
+        "filter_merge": "Mehrere Filter für dieselben Entitäten",
+        "filter_device": "Filter zeigt ein ganzes Gerät",
+        "filter_fixed_distribution": "Filter für eine kurze Liste",
+        "filter_fixed_threshold": "Filter für eine kurze Liste",
+        "filter_fixed_visibility": "Filter für eine kurze Liste",
+        "filter_fixed_list": "Filter für eine kurze Liste",
+        "filter_fixed_tiles": "Filter für eine kurze Liste",
+        "exclude_useless": "Überflüssige Ausschlüsse",
+        "duplicate_card": "Karte doppelt vorhanden",
+        "single_use": "Zusätzliche Karte mit nur einer Verwendung",
+        "single_use_native": "Zusätzliche Karte mit nur einer Verwendung",
+        "single_use_integration": "Karte einer Integration mit nur einer Verwendung",
+        "fixed_color": "Feste Farben",
+        "defaults": "Überflüssige Standardwerte",
+        "empty_values": "Leere Einträge",
+        "same_as_entity": "Name oder Symbol doppelt festgelegt",
+        "no_path": "Ansicht ohne eigene Adresse"
+      }
+    },
+    "finding_reason": {
+      "options": {
+        "filter_empty": "Der Filter `[filter]` findet keine Entität, die Karte bleibt immer leer.",
+        "filter_rule_empty": "Diese Regel findet keine Entität: `[filter]`",
+        "state_word": "Der Filter vergleicht mit „[word]“. Der Zustand heißt aber `[state]`, die Regel greift nie.",
+        "unknown_key": "Die Karte `[card]` kennt `[key]` nicht und ignoriert den Eintrag.",
+        "entity_missing": "Diese Entität gibt es nicht mehr. Die Karte zeigt dort eine Warnung.",
+        "cards_at_once": "Zwei Karten vom Typ `[card]` zeigen dieselben Entitäten ([count]) und werden beide geladen.",
+        "mapping_differs": "Dieselben Elemente gehören in beiden Karten zu verschiedenen Entitäten: [elements]",
+        "unavailable_hidden": "[entities]: gerade nicht verfügbar. Die Karte prüft nur auf `[states]` und zeigt das wie den anderen Zustand.",
+        "same_name": "Verschiedene Karten verwenden `[first]` und `[second]`.",
+        "device_offline": "Derzeit komplett nicht verfügbar: [devices]",
+        "deprecated": "`[key]` ist abgekündigt (Fundstellen: [count]). Ein Abschalttermin ist nicht bekannt.",
+        "deprecated_later": "Im Entwicklungsstand für [version] sind diese Schlüssel als veraltet markiert (Fundstellen: [count]). Sie funktionieren weiter, ein Abschalttermin ist nicht bekannt.",
+        "successor": "Das Projekt [old] hat sich seit [date] nicht mehr geändert und wird als [new] weitergeführt.",
+        "orphaned": "Das Projekt [repository] ist archiviert. Es bekommt keine Fehlerkorrekturen mehr.",
+        "custom_cards_states": "Ab [version] bekommen Karten aus dem Marketplace ihre Zustände über eine Kompatibilitätsschicht. Betroffen: [cards]",
+        "masonry": "[count] Ansichten verwenden das alte Layout. Es ist nicht abgekündigt, mit Abschnitten lassen sich Karten aber frei anordnen.",
+        "template_load": "Das Template unter `[key]` beobachtet [count] Entitäten und wird etwa [rate]-mal je Minute berechnet, für jeden geöffneten Browser.",
+        "template_load_time": "Das Template unter `[key]` beobachtet [count] Entitäten und die Uhrzeit. Es wird etwa [rate]-mal je Minute berechnet, für jeden geöffneten Browser.",
+        "history_long": "Das Diagramm lädt jede einzelne Änderung der letzten [hours] Stunden.",
+        "filter_load": "[count] Filterkarten prüfen bei jeder Änderung alle [entities] Entitäten. Gemessen: [rate] Änderungen je Minute im ganzen System.",
+        "resource_twice": "`[file]` ist mehrfach eingetragen und wird mehrfach geladen.",
+        "resource_unused": "Kein Dashboard verwendet eine Karte aus `[file]` ([size] kB). Geladen wird die Datei trotzdem.",
+        "resource_unused_integration": "Eine Integration lädt `[file]`, aber kein Dashboard verwendet die Karte.",
+        "resource_large": "`[file]` hat [size] kB und wird beim ersten Öffnen im Browser geladen.",
+        "filter_merge": "Diese Karten filtern dieselben [count] Entitäten und unterscheiden sich nur im Zustand.",
+        "filter_device": "Der Filter listet [count] Entitäten von „[device]“. Dieselbe Liste hat die Geräteseite.",
+        "filter_fixed_distribution": "Der Filter findet immer dieselben [count] Entitäten, rechnet aber bei jeder Änderung im ganzen System.",
+        "filter_fixed_threshold": "Der Filter findet immer dieselben [count] Entitäten, rechnet aber bei jeder Änderung im ganzen System.",
+        "filter_fixed_visibility": "Der Filter findet immer dieselben [count] Entitäten, rechnet aber bei jeder Änderung im ganzen System.",
+        "filter_fixed_list": "Der Filter findet immer dieselben [count] Entitäten.",
+        "filter_fixed_tiles": "Der Filter findet immer dieselben [count] Entitäten.",
+        "exclude_useless": "[count] von [total] Ausschlüssen treffen keine der gefundenen Entitäten.",
+        "duplicate_card": "Dieselbe Karte `[card]` steht zweimal in dieser Ansicht.",
+        "single_use": "`[card]` wird in allen Dashboards nur einmal verwendet.",
+        "single_use_native": "`[card]` wird in allen Dashboards nur einmal verwendet.",
+        "single_use_integration": "`[card]` gehört zu einer Integration und wird einmal verwendet.",
+        "fixed_color": "[count] Kacheln haben immer dieselbe Farbe. Ohne Angabe färbt Home Assistant nach dem Zustand.",
+        "defaults": "Diese Einträge ändern nichts, weil sie dem Standard entsprechen: `[keys]` (Fundstellen: [count])",
+        "empty_values": "Schlüssel ohne Wert: `[keys]` (Fundstellen: [count])",
+        "same_as_entity": "Diese Einträge sind gleich wie bei der Entität selbst: `[keys]` (Fundstellen: [count])",
+        "no_path": "Ohne `path` ändert sich der Link, sobald Ansichten verschoben werden."
+      }
+    },
+    "finding_fix": {
+      "options": {
+        "filter_empty": "Karte löschen.",
+        "filter_rule_empty": "Regel löschen.",
+        "state_word": "`[state]` eintragen.",
+        "unknown_key": "Löschen, oder an die richtige Stelle verschieben.",
+        "entity_missing": "Karte oder Zeile löschen, oder die neue Entität eintragen.",
+        "cards_at_once": "Jede nur bei passender Ausrichtung des Bildschirms anzeigen. Bitte prüfen, ob Hoch- und Querformat richtig zugeordnet sind.",
+        "mapping_differs": "Klären, welche Zuordnung stimmt, und angleichen.",
+        "unavailable_hidden": "Eine eigene Darstellung für `unavailable` ergänzen.",
+        "same_name": "Prüfen, ob dasselbe Gerät gemeint ist, und eine Entität festlegen.",
+        "device_offline": "Geräte prüfen. Gibt es sie nicht mehr, die Karten löschen.",
+        "deprecated": "`[use]` verwenden.",
+        "deprecated_later": "Überflüssige jetzt löschen. Den Rest erst nach dem Update auf [version] durch `[use]` ersetzen.",
+        "successor": "Zum Nachfolger wechseln. Das alte Projekt vorher deinstallieren.",
+        "orphaned": "Durch eine native oder eine gepflegte Karte ersetzen, bevor sie nicht mehr funktioniert.",
+        "custom_cards_states": "Nach dem Update jede dieser Karten einmal prüfen.",
+        "masonry": "Auf Abschnitte umstellen.",
+        "template_load": "Als Template-Helfer anlegen, dann wird es nur einmal berechnet. Oder weniger Entitäten abfragen.",
+        "template_load_time": "Als Template-Helfer anlegen, dann wird es nur einmal berechnet. Oder weniger Entitäten abfragen.",
+        "history_long": "Statistikdiagramm verwenden. Es lädt nur einen Wert je Stunde oder Tag.",
+        "filter_load": "Filter für kurze, feste Listen durch native Karten ersetzen.",
+        "resource_twice": "Unter **Einstellungen > Dashboards > Ressourcen** einen Eintrag löschen.",
+        "resource_unused": "Im Marketplace deinstallieren, oder die Ressource löschen.",
+        "resource_unused_integration": "Nichts nötig. Manche Integrationen haben eine Option, die Karte abzuschalten.",
+        "resource_large": "Nur behalten, wenn die Karte wichtig ist.",
+        "filter_merge": "Eine Karte, nach Zustand sortiert.",
+        "filter_device": "Verknüpfung zur Geräteseite.",
+        "filter_fixed_distribution": "Native Verteilungskarte mit festen Entitäten.",
+        "filter_fixed_threshold": "Native Entitätsfilter-Karte mit demselben Grenzwert.",
+        "filter_fixed_visibility": "Native Kacheln, die nur beim passenden Zustand sichtbar sind.",
+        "filter_fixed_list": "Native Liste mit festen Entitäten.",
+        "filter_fixed_tiles": "Native Kacheln mit festen Entitäten.",
+        "exclude_useless": "Löschen.",
+        "duplicate_card": "Eine davon löschen.",
+        "single_use": "Prüfen, ob eine native Karte genügt.",
+        "single_use_native": "Die native Karte `[native]` ausprobieren.",
+        "single_use_integration": "Behalten. Eine native Karte mit gleichem Umfang ist nicht bekannt.",
+        "fixed_color": "`color` löschen.",
+        "defaults": "Löschen.",
+        "empty_values": "Löschen.",
+        "same_as_entity": "Löschen. Spätere Änderungen an der Entität gelten dann auch hier.",
+        "no_path": "`path` ergänzen."
+      }
+    },
+    "finding_loss": {
+      "options": {
+        "filter_rule_empty": "Neue passende Entitäten erscheinen dann nicht mehr von selbst.",
+        "masonry": "Die Reihenfolge der Karten bleibt, ihre Anordnung in Spalten ändert sich.",
+        "history_long": "Kurze Spitzen sind nur noch als Minimum und Maximum zu sehen.",
+        "filter_merge": "Alles in einer Liste.",
+        "filter_device": "Ein Tipp mehr.",
+        "filter_fixed_distribution": "Der Grenzwert entfällt. Neue Entitäten von Hand ergänzen.",
+        "filter_fixed_threshold": "Keine Sortierung nach Wert. Neue Entitäten von Hand ergänzen.",
+        "filter_fixed_visibility": "Neue Entitäten von Hand ergänzen.",
+        "filter_fixed_list": "Neue Entitäten von Hand ergänzen.",
+        "filter_fixed_tiles": "Neue Entitäten von Hand ergänzen.",
+        "single_use_native": "Je nach Karte fehlen einzelne Funktionen.",
+        "fixed_color": "Die eigene Farbe."
+      }
+    },
+    "question": {
+      "options": {
+        "cleanup": "Kleine Korrekturen",
+        "partly": "Ohne Entsprechung: [missing]",
+        "template": "Karte mit Templates: [card]",
+        "heading_badges": "Überschrift mit kleinen Anzeigen",
+        "badges": "Badges der Ansicht",
+        "list": "Liste: [card]",
+        "area": "Raumkarte"
+      }
+    },
+    "question_reason": {
+      "options": {
+        "cleanup": "Fasst alle Korrekturen zusammen, die kaum zu sehen sind (Anzahl: [count]). Der Bericht nennt sie einzeln.",
+        "partly": "Die neue Karte kann das nicht: [missing]",
+        "template": "Der Inhalt dieser Karte wird berechnet und lässt sich nicht vollständig übersetzen.",
+        "heading_badges": "Eine Mushroom-Überschrift kann keine kleinen Anzeigen enthalten.",
+        "badges": "[card] hat keine Badges, aber eine Leiste mit kleinen Knöpfen.",
+        "list": "Eine Liste mit mehreren Entitäten kann bleiben oder zu einzelnen Karten werden.",
+        "area": "[card] hat keine Karte für einen ganzen Raum."
+      }
+    },
+    "option": {
+      "options": {
+        "original": "Wie bisher",
+        "suggestion": "Vorschlag",
+        "card": "Eine Karte",
+        "popup": "Pop-up mit dem Inhalt",
+        "subview": "Eigene Unteransicht",
+        "without": "Ohne diese Funktion",
+        "extra": "Mit Zusatzkarte",
+        "nearest": "Ähnlichste Karte",
+        "omit": "Weglassen",
+        "bar": "Leiste",
+        "single": "Einzelne Karten"
+      }
+    },
+    "missing": {
+      "options": {
+        "alerts": "Warnungen des Raums",
+        "values": "weitere Messwerte des Raums",
+        "picture": "Bild",
+        "badges": "kleine Anzeigen",
+        "buttons": "kleine Knöpfe",
+        "template": "berechneter Inhalt",
+        "card": "die Karte",
+        "content": "zusätzliche Angaben unter dem Namen",
+        "tap": "Aktion beim Tippen",
+        "hold": "Aktion beim Halten",
+        "double_tap": "Aktion beim Doppeltippen",
+        "icon_tap": "Aktion beim Tippen auf das Symbol",
+        "icon_hold": "Aktion beim Halten des Symbols",
+        "icon_double_tap": "Aktion beim Doppeltippen auf das Symbol",
+        "color": "Farbe",
+        "vertical": "senkrechte Anordnung",
+        "icon": "Symbol",
+        "features_position": "Position der Bedienelemente",
+        "subtitle": "Untertitel"
+      }
+    },
+    "board": {
+      "options": {
+        "title": "Dashboard-Werkzeuge",
+        "decisions": "Entscheidungen",
+        "report": "Bericht",
+        "warning": "Die Karten hier sind echt. Bedienen schaltet die Geräte.",
+        "intro": "Bei jeder Frage unten A, B oder C wählen. Die anderen Ansichten dieses Dashboards ändern sich sofort. Vorausgewählt ist immer die Empfehlung.",
+        "no_decisions": "Es gibt nichts zu entscheiden.",
+        "finished": "Das Projekt ist abgeschlossen.",
+        "open": "Neues Dashboard öffnen",
+        "confirm": "Entscheidungen und Bericht entfernen? Das neue Dashboard bleibt.",
+        "places": "*Betrifft: [places]*",
+        "recommended": "Empfehlung",
+        "lost": "Entfällt: [lost]",
+        "difference": "Unterschied: [difference]",
+        "no_change": "Alles bleibt, wie es ist.",
+        "nothing_left": "Hier bleibt keine Karte übrig.",
+        "badges_stay": "Die Badges bleiben oben in der Ansicht.",
+        "whole_view": "Ändert die ganze Ansicht.",
+        "more_cards": "Und [count] weitere Karten.",
+        "popup": "Der Inhalt öffnet sich im neuen Dashboard.",
+        "subview": "Die Karte führt zu einer neuen Unteransicht."
+      }
+    },
+    "report": {
+      "options": {
+        "findings": "Befunde",
+        "count": "Anzahl",
+        "nothing_found": "Keine Befunde. Dieses Dashboard ist in gutem Zustand.",
+        "nothing_to_convert": "Es gibt nichts umzuwandeln.",
+        "suggestion": "Vorschlag",
+        "loss": "Verlust",
+        "no_loss": "keiner",
+        "effort": "Aufwand",
+        "certainty": "Sicherheit",
+        "source": "Quelle",
+        "views": "Ansichten",
+        "converted": "Umgewandelte Karten",
+        "kept": "Unverändert übernommen",
+        "entities": "Übernommene Entitäten",
+        "unknown_title": "Unbekannte Schlüssel",
+        "unknown_text": "Zu diesen Einträgen ist nichts bekannt. Sie fehlen in den neuen Karten.",
+        "missing_title": "Fehlende Entitäten",
+        "missing_text": "Diese Entitäten kommen im neuen Dashboard nicht mehr vor.",
+        "lost_title": "Entfallene Funktionen",
+        "changed_title": "Sieht anders aus",
+        "kept_title": "Unverändert übernommen",
+        "kept_text": "Für diese Karten gibt es kein Gegenstück, oder sie sollen bleiben."
+      }
+    }
+  }
+}

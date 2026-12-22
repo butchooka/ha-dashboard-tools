@@ -1,0 +1,691 @@
+{
+  "family": "native",
+  "name": "Home Assistant",
+  "repository": "home-assistant/core",
+  "versions": {
+    "from": "2026.12",
+    "below": "2027.1"
+  },
+  "checked": {
+    "version": "2026.12.3",
+    "date": "2026-12-22"
+  },
+  "source": "https://github.com/home-assistant/frontend/blob/20261125.7/src/panels/lovelace/cards/types.ts",
+  "keys": ["type", "view_layout", "layout_options", "grid_options", "visibility", "disabled", "index", "view_index"],
+  "features": {
+    "alarm-modes": ["alarm_control_panel"],
+    "area-controls": ["area"],
+    "bar-gauge": ["*"],
+    "button": ["*"],
+    "climate-fan-modes": ["climate"],
+    "climate-hvac-modes": ["climate"],
+    "climate-preset-modes": ["climate"],
+    "climate-swing-horizontal-modes": ["climate"],
+    "climate-swing-modes": ["climate"],
+    "counter-actions": ["counter"],
+    "cover-open-close": ["cover"],
+    "cover-position": ["cover"],
+    "cover-position-favorite": ["cover"],
+    "cover-tilt": ["cover"],
+    "cover-tilt-favorite": ["cover"],
+    "cover-tilt-position": ["cover"],
+    "date-set": ["date", "input_datetime"],
+    "fan-direction": ["fan"],
+    "fan-oscillate": ["fan"],
+    "fan-preset-modes": ["fan"],
+    "fan-speed": ["fan"],
+    "humidifier-modes": ["humidifier"],
+    "humidifier-toggle": ["humidifier"],
+    "lawn-mower-commands": ["lawn_mower"],
+    "light-brightness": ["light"],
+    "light-color": ["light"],
+    "light-color-favorites": ["light"],
+    "light-color-temp": ["light"],
+    "light-effect": ["light"],
+    "lock-commands": ["lock"],
+    "lock-open-door": ["lock"],
+    "media-player-playback": ["media_player"],
+    "media-player-sound-mode": ["media_player"],
+    "media-player-source": ["media_player"],
+    "media-player-volume-buttons": ["media_player"],
+    "media-player-volume-slider": ["media_player"],
+    "numeric-input": ["number", "input_number"],
+    "precipitation-forecast": ["weather"],
+    "select-options": ["select", "input_select"],
+    "target-humidity": ["humidifier", "climate"],
+    "target-temperature": ["climate", "water_heater"],
+    "temperature-forecast": ["weather"],
+    "timer-actions": ["timer"],
+    "timer-presets": ["timer"],
+    "toggle": ["*"],
+    "trend-graph": ["*"],
+    "update-actions": ["update"],
+    "vacuum-commands": ["vacuum"],
+    "vacuum-fan-speed": ["vacuum"],
+    "valve-open-close": ["valve"],
+    "valve-position": ["valve"],
+    "valve-position-favorite": ["valve"],
+    "water-heater-operation-modes": ["water_heater"]
+  },
+  "cards": {
+    "alarm-panel": {
+      "keys": ["entity", "name", "states", "theme"],
+      "kind": "entity",
+      "map": {
+        "entity": "entity",
+        "name": "name"
+      },
+      "features": [
+        {
+          "type": "alarm-modes"
+        }
+      ],
+      "lost": ["states", "theme"]
+    },
+    "alert": {
+      "keys": ["alert_color", "clear_color", "double_tap_action", "entity", "hide_state", "hold_action", "icon", "name", "pulse", "tap_action", "vertical"],
+      "kind": "entity",
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action"
+      },
+      "lost": ["alert_color", "clear_color", "hide_state", "pulse", "vertical"]
+    },
+    "area": {
+      "keys": ["alert_classes", "area", "aspect_ratio", "camera_view", "color", "display_type", "exclude_entities", "features", "features_position", "image_tap_action", "name", "navigation_path", "sensor_classes", "show_camera", "tap_action", "unit_system", "vertical"],
+      "defaults": {
+        "display_type": "picture",
+        "features_position": "bottom",
+        "vertical": false
+      },
+      "kind": "area",
+      "write": ["*"],
+      "map": {
+        "area": "area",
+        "name": "name",
+        "color": "color",
+        "path": "navigation_path",
+        "tap": "tap_action",
+        "features_position": "features_position",
+        "vertical": {
+          "key": "vertical",
+          "value": true
+        }
+      },
+      "native_features": true,
+      "lost": ["alert_classes", "aspect_ratio", "camera_view", "display_type", "exclude_entities", "image_tap_action", "sensor_classes", "show_camera"]
+    },
+    "button": {
+      "keys": ["color", "double_tap_action", "entity", "hold_action", "icon", "icon_height", "name", "show_icon", "show_name", "show_state", "state_color", "tap_action", "theme"],
+      "defaults": {
+        "show_name": true,
+        "show_icon": true,
+        "show_state": false
+      },
+      "kind": "entity",
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "color": "color",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "hide_state": {
+          "key": "show_state",
+          "value": false,
+          "default": false
+        }
+      },
+      "lost": ["icon_height", "show_icon", "show_name", "state_color", "theme"]
+    },
+    "calendar": {
+      "keys": ["add_event_size", "add_event_style", "entities", "initial_view", "show_add_event", "theme", "title"]
+    },
+    "clock": {
+      "keys": ["border", "clock_size", "clock_style", "date_format", "face_style", "no_background", "seconds_motion", "show_seconds", "ticks", "time_format", "time_zone", "title"]
+    },
+    "conditional": {
+      "keys": ["card", "conditions"],
+      "kind": "container",
+      "children": "card"
+    },
+    "date": {
+      "keys": ["date_format", "date_size", "no_background", "time_zone", "title"]
+    },
+    "discovered-devices": {
+      "keys": ["double_tap_action", "hide_empty", "hold_action", "tap_action", "vertical"]
+    },
+    "distribution": {
+      "keys": ["entities", "expand_legend", "title"]
+    },
+    "empty-state": {
+      "keys": ["buttons", "content", "content_only", "icon", "icon_color", "title"]
+    },
+    "energy-carbon-consumed-gauge": {
+      "keys": ["collection_key", "title"]
+    },
+    "energy-compare": {
+      "keys": ["collection_key", "title"]
+    },
+    "energy-date-selection": {
+      "keys": ["collection_key", "disable_compare", "opening_direction", "show_combine_sources", "vertical_opening_direction"]
+    },
+    "energy-devices-detail-graph": {
+      "keys": ["collection_key", "expand_legend", "max_devices", "title"]
+    },
+    "energy-devices-graph": {
+      "keys": ["collection_key", "expand_legend", "hide_compound_stats", "max_devices", "modes", "title"]
+    },
+    "energy-distribution": {
+      "keys": ["collection_key", "link_dashboard", "location_name", "title"]
+    },
+    "energy-gas-graph": {
+      "keys": ["collection_key", "combine_sources", "title"]
+    },
+    "energy-grid-balance": {
+      "keys": ["collection_key", "title"]
+    },
+    "energy-grid-neutrality-gauge": {
+      "keys": ["collection_key", "title"]
+    },
+    "energy-sankey": {
+      "keys": ["collection_key", "combine_sources", "group_by_area", "group_by_floor", "layout", "max_devices", "show_values", "title"]
+    },
+    "energy-self-sufficiency-gauge": {
+      "keys": ["collection_key", "title"]
+    },
+    "energy-solar-consumed-gauge": {
+      "keys": ["collection_key", "title"]
+    },
+    "energy-solar-graph": {
+      "keys": ["collection_key", "combine_sources", "title"]
+    },
+    "energy-sources-table": {
+      "keys": ["collection_key", "combine_sources", "show_only_totals", "title", "types"]
+    },
+    "energy-usage-graph": {
+      "keys": ["collection_key", "combine_sources", "expand_legend", "show_legend", "title"]
+    },
+    "energy-water-graph": {
+      "keys": ["collection_key", "combine_sources", "title"]
+    },
+    "entities": {
+      "keys": ["color", "entities", "footer", "header", "icon", "show_header_toggle", "state_color", "theme", "title"],
+      "kind": "list"
+    },
+    "entity": {
+      "keys": ["attribute", "color", "double_tap_action", "entity", "footer", "hold_action", "icon", "icon_height", "name", "state_color", "tap_action", "theme", "unit"],
+      "kind": "entity",
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "color": "color",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action"
+      },
+      "lost": ["footer", "icon_height", "state_color", "theme", "unit"]
+    },
+    "entity-filter": {
+      "keys": ["card", "conditions", "entities", "show_empty", "state_filter"],
+      "kind": "filter",
+      "children": "card"
+    },
+    "gas-flow-sankey": {
+      "keys": ["collection_key", "combine_sources", "group_by_area", "group_by_floor", "layout", "max_devices", "show_values", "title"]
+    },
+    "gas-sankey": {
+      "keys": ["collection_key", "combine_sources", "group_by_area", "group_by_floor", "layout", "max_devices", "show_values", "title"]
+    },
+    "gauge": {
+      "keys": ["attribute", "color", "double_tap_action", "entity", "hold_action", "max", "min", "name", "needle", "segments", "severity", "tap_action", "theme", "unit"]
+    },
+    "glance": {
+      "keys": ["color", "columns", "entities", "show_icon", "show_name", "show_state", "state_color", "theme", "title"],
+      "defaults": {
+        "show_name": true,
+        "show_icon": true,
+        "show_state": true
+      },
+      "kind": "list"
+    },
+    "grid": {
+      "keys": ["cards", "columns", "square", "title"],
+      "defaults": {
+        "columns": 3,
+        "square": true
+      },
+      "kind": "container",
+      "children": "cards"
+    },
+    "heading": {
+      "keys": ["badges", "entities", "heading", "heading_style", "icon", "tap_action"],
+      "defaults": {
+        "heading_style": "title"
+      },
+      "kind": "heading",
+      "write": ["*"],
+      "map": {
+        "name": "heading",
+        "icon": "icon",
+        "tap": "tap_action",
+        "subtitle": {
+          "key": "heading_style",
+          "value": "subtitle"
+        },
+        "badges": "badges"
+      }
+    },
+    "history-graph": {
+      "keys": ["entities", "expand_legend", "fit_y_data", "hours_to_show", "label_position", "logarithmic_scale", "max_y_axis", "min_y_axis", "refresh_interval", "show_names", "split_device_classes", "title"],
+      "defaults": {
+        "hours_to_show": 24,
+        "logarithmic_scale": false
+      }
+    },
+    "home-summary": {
+      "keys": ["alert_entities", "double_tap_action", "hold_action", "summary", "tap_action", "vertical"]
+    },
+    "horizontal-stack": {
+      "keys": ["cards", "title"],
+      "kind": "container",
+      "children": "cards"
+    },
+    "humidifier": {
+      "keys": ["entity", "features", "name", "show_current_as_primary", "theme"],
+      "defaults": {
+        "show_current_as_primary": false
+      },
+      "kind": "entity",
+      "map": {
+        "entity": "entity",
+        "name": "name"
+      },
+      "features": [
+        {
+          "type": "target-humidity"
+        }
+      ],
+      "native_features": true,
+      "lost": ["show_current_as_primary", "theme"]
+    },
+    "iframe": {
+      "keys": ["allow", "allow_open_top_navigation", "aspect_ratio", "disable_sandbox", "hide_background", "title", "url"]
+    },
+    "light": {
+      "keys": ["double_tap_action", "entity", "hold_action", "icon", "name", "tap_action", "theme"],
+      "kind": "entity",
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action"
+      },
+      "features": [
+        {
+          "type": "light-brightness"
+        }
+      ],
+      "lost": ["theme"]
+    },
+    "logbook": {
+      "keys": ["entities", "hours_to_show", "name_detail", "state_filter", "target", "theme", "title"]
+    },
+    "map": {
+      "keys": ["aspect_ratio", "auto_fit", "cluster", "conditions", "dark_mode", "default_zoom", "entities", "fit_zones", "geo_location_sources", "hours_to_show", "map_style", "scale_ruler", "show_all", "show_zone_radius", "theme_mode", "title"]
+    },
+    "markdown": {
+      "keys": ["card_size", "content", "double_tap_action", "entity_id", "entity_ids", "hold_action", "show_empty", "tap_action", "text_only", "theme", "title"],
+      "defaults": {
+        "text_only": false
+      }
+    },
+    "media-control": {
+      "keys": ["entity", "name", "theme"],
+      "kind": "entity",
+      "map": {
+        "entity": "entity",
+        "name": "name"
+      },
+      "features": [
+        {
+          "type": "media-player-playback"
+        },
+        {
+          "type": "media-player-volume-slider"
+        }
+      ],
+      "lost": ["theme"]
+    },
+    "picture": {
+      "keys": ["alt_text", "double_tap_action", "hold_action", "image", "image_entity", "tap_action", "theme"]
+    },
+    "picture-elements": {
+      "keys": ["aspect_ratio", "camera_image", "camera_view", "dark_mode_filter", "dark_mode_image", "elements", "entity", "image", "image_entity", "state_filter", "state_image", "theme", "title"]
+    },
+    "picture-entity": {
+      "keys": ["aspect_ratio", "camera_image", "camera_view", "double_tap_action", "entity", "fit_mode", "hold_action", "image", "name", "show_entity_picture", "show_name", "show_state", "state_filter", "state_image", "tap_action", "theme"],
+      "defaults": {
+        "show_name": true,
+        "show_state": true,
+        "camera_view": "auto"
+      }
+    },
+    "picture-glance": {
+      "keys": ["aspect_ratio", "camera_image", "camera_view", "double_tap_action", "entities", "entity", "fit_mode", "hold_action", "image", "image_entity", "show_state", "state_filter", "state_image", "tap_action", "theme", "title"]
+    },
+    "plant-status": {
+      "keys": ["entity", "name", "theme"]
+    },
+    "power-sankey": {
+      "keys": ["collection_key", "combine_sources", "group_by_area", "group_by_floor", "layout", "max_devices", "show_values", "title"]
+    },
+    "power-sources-graph": {
+      "keys": ["collection_key", "combine_sources", "expand_legend", "show_legend", "title"]
+    },
+    "repairs": {
+      "keys": ["double_tap_action", "hide_empty", "hold_action", "tap_action", "vertical"]
+    },
+    "sensor": {
+      "keys": ["color", "detail", "entity", "graph", "hours_to_show", "icon", "limits", "name", "state_color", "theme", "unit"]
+    },
+    "shortcut": {
+      "keys": ["color", "description", "double_tap_action", "hold_action", "icon", "label", "tap_action", "vertical"],
+      "defaults": {
+        "vertical": false
+      }
+    },
+    "statistic": {
+      "keys": ["collection_key", "energy_date_selection", "entities", "footer", "icon", "name", "period", "stat_type", "theme", "unit"]
+    },
+    "statistics-graph": {
+      "keys": ["chart_type", "collection_key", "days_to_show", "energy_date_selection", "entities", "expand_legend", "fit_y_data", "hide_legend", "logarithmic_scale", "max_y_axis", "min_y_axis", "period", "stat_types", "title", "unit"],
+      "defaults": {
+        "chart_type": "line",
+        "hide_legend": false,
+        "logarithmic_scale": false
+      }
+    },
+    "thermostat": {
+      "keys": ["entity", "features", "name", "show_current_as_primary", "theme"],
+      "defaults": {
+        "show_current_as_primary": false
+      },
+      "kind": "entity",
+      "map": {
+        "entity": "entity",
+        "name": "name"
+      },
+      "features": [
+        {
+          "type": "target-temperature"
+        }
+      ],
+      "native_features": true,
+      "lost": ["show_current_as_primary", "theme"]
+    },
+    "tile": {
+      "keys": ["color", "double_tap_action", "entity", "features", "features_position", "hide_state", "hold_action", "icon", "icon_double_tap_action", "icon_hold_action", "icon_tap_action", "name", "show_entity_picture", "state_content", "tap_action", "time_format", "vertical"],
+      "defaults": {
+        "vertical": false,
+        "hide_state": false,
+        "features_position": "bottom",
+        "show_entity_picture": false
+      },
+      "kind": "entity",
+      "write": ["*"],
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "color": "color",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "icon_tap": "icon_tap_action",
+        "icon_hold": "icon_hold_action",
+        "icon_double_tap": "icon_double_tap_action",
+        "vertical": {
+          "key": "vertical",
+          "value": true
+        },
+        "picture": {
+          "key": "show_entity_picture",
+          "value": true
+        },
+        "hide_state": {
+          "key": "hide_state",
+          "value": true
+        },
+        "content": {
+          "key": "state_content",
+          "kind": "list"
+        },
+        "features_position": "features_position"
+      },
+      "native_features": true
+    },
+    "timer-list": {
+      "keys": ["entity", "hide_create", "theme", "title"]
+    },
+    "todo-list": {
+      "keys": ["display_order", "due_date_period", "entity", "hide_completed", "hide_create", "hide_section_headers", "item_tap_action", "sort", "theme", "title"]
+    },
+    "toggle-group": {
+      "keys": ["color", "entities", "title", "vertical"],
+      "kind": "list"
+    },
+    "updates": {
+      "keys": ["double_tap_action", "hide_empty", "hold_action", "tap_action", "vertical"]
+    },
+    "vertical-stack": {
+      "keys": ["cards", "title"],
+      "kind": "container",
+      "children": "cards"
+    },
+    "water-flow-sankey": {
+      "keys": ["collection_key", "combine_sources", "group_by_area", "group_by_floor", "layout", "max_devices", "show_values", "title"]
+    },
+    "water-sankey": {
+      "keys": ["collection_key", "combine_sources", "group_by_area", "group_by_floor", "layout", "max_devices", "show_values", "title"]
+    },
+    "weather-forecast": {
+      "keys": ["double_tap_action", "entity", "forecast_slots", "forecast_type", "hold_action", "name", "round_temperature", "secondary_info_attribute", "show_current", "show_forecast", "tap_action", "theme"],
+      "defaults": {
+        "show_current": true,
+        "show_forecast": true
+      }
+    },
+    "shopping-list": {},
+    "starting": {},
+    "recovery-mode": {},
+    "error": {},
+    "section": {}
+  },
+  "badges": {
+    "alert": {
+      "keys": ["alert_color", "clear_color", "double_tap_action", "entity", "hold_action", "icon", "name", "pulse", "show_icon", "show_name", "show_state", "tap_action"]
+    },
+    "entity": {
+      "keys": ["color", "display_type", "double_tap_action", "entity", "hold_action", "icon", "name", "show_entity_picture", "show_icon", "show_name", "show_state", "state_content", "tap_action", "time_format"],
+      "defaults": {
+        "show_name": false,
+        "show_state": true,
+        "show_icon": true,
+        "show_entity_picture": false
+      },
+      "kind": "badge",
+      "write": ["*"],
+      "map": {
+        "entity": "entity",
+        "name": "name",
+        "icon": "icon",
+        "color": "color",
+        "tap": "tap_action",
+        "hold": "hold_action",
+        "double_tap": "double_tap_action",
+        "picture": {
+          "key": "show_entity_picture",
+          "value": true
+        },
+        "hide_state": {
+          "key": "show_state",
+          "value": false
+        },
+        "show_name": {
+          "key": "show_name",
+          "value": true
+        },
+        "hide_icon": {
+          "key": "show_icon",
+          "value": false
+        },
+        "content": {
+          "key": "state_content",
+          "kind": "list"
+        }
+      },
+      "lost": ["display_type", "time_format"]
+    },
+    "entity-filter": {
+      "keys": ["conditions", "entities", "state_filter"]
+    },
+    "gas-total": {
+      "keys": ["collection_key", "title"]
+    },
+    "power-total": {
+      "keys": ["collection_key", "title"]
+    },
+    "shortcut": {
+      "keys": ["color", "double_tap_action", "hold_action", "icon", "tap_action", "text"]
+    },
+    "state-label": {
+      "keys": ["color", "double_tap_action", "entity", "hold_action", "icon", "image", "name", "show_name", "tap_action"]
+    },
+    "water-total": {
+      "keys": ["collection_key", "title"]
+    }
+  },
+  "deprecated": [
+    {
+      "cards": ["*"],
+      "key": "layout_options",
+      "use": "grid_options",
+      "source": "https://github.com/home-assistant/frontend/blob/20261125.7/src/data/lovelace/config/card.ts"
+    },
+    {
+      "cards": ["entities", "glance", "button"],
+      "key": "state_color",
+      "use": "color",
+      "values": {
+        "true": "state",
+        "false": "none"
+      },
+      "source": "https://github.com/home-assistant/frontend/blob/20261125.7/src/panels/lovelace/cards/types.ts"
+    },
+    {
+      "cards": ["area"],
+      "key": "show_camera",
+      "use": "display_type",
+      "values": {
+        "true": "camera"
+      },
+      "source": "https://github.com/home-assistant/frontend/blob/20261125.7/src/panels/lovelace/cards/types.ts"
+    },
+    {
+      "cards": ["heading"],
+      "key": "entities",
+      "use": "badges",
+      "source": "https://github.com/home-assistant/frontend/blob/20261125.7/src/panels/lovelace/cards/types.ts"
+    },
+    {
+      "cards": ["logbook"],
+      "key": "entities",
+      "use": "target",
+      "source": "https://github.com/home-assistant/frontend/blob/20261125.7/src/panels/lovelace/cards/types.ts"
+    },
+    {
+      "badges": ["entity"],
+      "key": "display_type",
+      "use": "show_name",
+      "source": "https://github.com/home-assistant/frontend/blob/20261125.7/src/panels/lovelace/badges/types.ts"
+    },
+    {
+      "actions": true,
+      "key": "service",
+      "use": "perform_action",
+      "source": "https://github.com/home-assistant/frontend/blob/20261125.7/src/data/lovelace/config/action.ts"
+    },
+    {
+      "actions": true,
+      "key": "service_data",
+      "use": "data",
+      "source": "https://github.com/home-assistant/frontend/blob/20261125.7/src/data/lovelace/config/action.ts"
+    },
+    {
+      "cards": ["tile"],
+      "key": "name",
+      "use": "primary",
+      "since": "2027.1",
+      "source": "https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/cards/types.ts"
+    },
+    {
+      "cards": ["tile"],
+      "key": "hide_state",
+      "use": "secondary",
+      "since": "2027.1",
+      "source": "https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/cards/types.ts"
+    },
+    {
+      "cards": ["tile"],
+      "key": "state_content",
+      "use": "secondary",
+      "since": "2027.1",
+      "source": "https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/cards/types.ts"
+    },
+    {
+      "badges": ["entity"],
+      "key": "name",
+      "use": "label",
+      "since": "2027.1",
+      "source": "https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/badges/types.ts"
+    },
+    {
+      "badges": ["entity"],
+      "key": "show_name",
+      "use": "label",
+      "since": "2027.1",
+      "source": "https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/badges/types.ts"
+    },
+    {
+      "badges": ["entity"],
+      "key": "show_state",
+      "use": "content",
+      "since": "2027.1",
+      "source": "https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/badges/types.ts"
+    },
+    {
+      "badges": ["entity"],
+      "key": "state_content",
+      "use": "content",
+      "since": "2027.1",
+      "source": "https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/badges/types.ts"
+    }
+  ],
+  "announcements": [
+    {
+      "key": "custom_cards_states",
+      "since": "2027.1",
+      "applies_to": "custom_cards",
+      "source": "https://github.com/home-assistant/frontend/blob/dev/src/state/legacy-hass-states.ts"
+    }
+  ]
+}

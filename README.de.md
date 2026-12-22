@@ -1,0 +1,99 @@
+# Dashboard-Werkzeuge für Home Assistant
+
+[English](README.md) · **Deutsch**
+
+Die Dashboard-Werkzeuge prüfen Dashboards auf Fehler, Last und veraltete Einstellungen und wandeln sie zwischen nativen Karten, Mushroom und Bubble Card um. Das Original wird nur gelesen. Das Ergebnis ist ein neues Dashboard, in dem sich die Möglichkeiten vor der Entscheidung mit den eigenen Entitäten vergleichen lassen.
+
+![Derselbe Abschnitt mit nativen Karten, Mushroom und Bubble Card](docs/images/cards.de.png)
+
+## Funktionen
+
+- **Prüfen:** findet Filter ohne Treffer, fehlende Entitäten, wirkungslose Einstellungen, abgekündigte Schlüssel, aufwendige Templates, ungenutzte Ressourcen und vieles mehr. Jeder Befund nennt Fundstelle, Grund, Vorschlag und was sich dadurch ändert.
+- **Umwandeln:** zwischen nativen Karten, Mushroom und Bubble Card in jede Richtung. Entitäten, Namen, Bedienelemente, Aktionen, Sichtbarkeit und Layout bleiben gleich.
+- **Entscheiden mit echten Karten:** Gibt es kein genaues Gegenstück, stehen die Möglichkeiten A, B und C mit den eigenen Entitäten nebeneinander. Das neue Dashboard folgt der Auswahl sofort.
+- **Pop-ups:** Mit Bubble Card kann sich die Ansicht eines Raums als Pop-up öffnen.
+- **Nichts verschwindet stillschweigend:** Der Bericht nennt alles, was fehlt, anders aussieht oder unbekannt ist.
+- **Links** führen in das neue Dashboard statt in das alte.
+- Entscheidungen und Bericht bestehen nur aus nativen Karten, die Einrichtung läuft vollständig über die Oberfläche. Deutsch und Englisch.
+
+![Auswahl, Ergebnis und Einzelheiten einer Prüfung](docs/images/check.de.png)
+
+## Voraussetzungen
+
+- Home Assistant 2026.12 oder neuer
+- Ein leeres Dashboard für das Ergebnis, weil eine Integration keines anlegen kann
+- Zum Umwandeln: [Mushroom](https://github.com/piitaya/lovelace-mushroom) 5 oder [Bubble Card](https://github.com/Clooos/Bubble-Card) 3.2 oder neuer. Fehlen die Karten, zeigt der Assistent den Link zum Marketplace.
+
+<!-- ha-marketplace:exclude-start -->
+## Installation
+
+[![Home Assistant öffnen und das Repository im Marketplace anzeigen.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=butchooka&repository=ha-dashboard-tools&category=integration)
+
+1. Den Knopf oben anklicken. Oder **Marketplace** > **Über Link hinzufügen** öffnen und `https://github.com/butchooka/ha-dashboard-tools` eingeben.
+2. **Installieren** wählen.
+
+**Manuell:** Den Ordner `custom_components/dashboard_tools` in den Ordner `custom_components` der eigenen Konfiguration kopieren und Home Assistant neu starten.
+<!-- ha-marketplace:exclude-end -->
+
+## Konfiguration
+
+[![Home Assistant öffnen und die Einrichtung starten.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dashboard_tools)
+
+1. **Einstellungen** > **Dashboards** > **Dashboard hinzufügen** öffnen und ein **Neues Dashboard von Grund auf** anlegen. Es bleibt leer.
+2. **Einstellungen** > **Geräte & Dienste** > **Integration hinzufügen** öffnen und **Dashboard-Werkzeuge** wählen. Das erste Projekt beginnt direkt danach. Für alle weiteren die Integration öffnen und **Dashboard prüfen oder umwandeln** wählen.
+3. Dashboard und Ziel wählen. Eine Prüfung zählt zusätzlich 30 Sekunden lang Zustandsänderungen, um die Last zu messen.
+4. Das Ergebnis ansehen und **Neues Dashboard erstellen** wählen.
+5. Das neue Dashboard hat am Ende zwei zusätzliche Ansichten: **Entscheidungen** und **Bericht**. Die Fragen beantworten, alles andere im Dashboard ändert sich sofort mit.
+6. **Abschließen** wählen. Das entfernt beide Ansichten und das Projekt, das neue Dashboard bleibt.
+
+![Entscheidungen mit echten Karten](docs/images/decisions.de.png)
+
+Die Karten unter **Entscheidungen** sind echt, Bedienen schaltet also die eigenen Geräte.
+
+Wird das neue Dashboard vor dem Abschluss von Hand geändert, überschreibt es die Integration nicht mehr. Mit dem aktuellen Stand des Originals neu beginnen: beim Projekt das Zahnrad und dann **Neu berechnen** wählen.
+
+### Was geprüft wird
+
+| Gruppe | Beispiele |
+| --- | --- |
+| Fehler | Filter ohne Treffer, übersetzte Wörter statt Zustände, fehlende Entitäten, unbekannte Schlüssel, zwei gleiche Karten gleichzeitig sichtbar, „nicht verfügbar“ sieht aus wie ein anderer Zustand |
+| Zukunft | Abgekündigte Schlüssel mit Quelle, Projekte mit Nachfolger oder ohne Updates, Ansichten ohne Abschnitte |
+| Last | Templates mit vielen Entitäten, lange Verlaufsdiagramme, viele Filterkarten, doppelte, ungenutzte und große Ressourcen |
+| Vereinfachung | Filter für kurze Listen, mehrere Filter für dieselben Entitäten, zusätzliche Karten mit nur einer Verwendung, feste Farben, Standardwerte, doppelte Karten |
+
+Kleine Korrekturen sind zusammen eine Frage. Alles andere lässt sich einzeln entscheiden.
+
+### Wie Karten umgewandelt werden
+
+| Nativ | Mushroom | Bubble Card |
+| --- | --- | --- |
+| Kachel, Knopf und ähnliche Karten | Die Karte für die Domain, zum Beispiel Licht oder Rollladen | Knopf, Schieberegler, Rollladen, Klima, Mediaplayer oder Auswahl |
+| Überschrift | Titel | Trennlinie |
+| Badges | Template-Badge oder Chips | Leiste mit kleinen Knöpfen |
+| Bereich | Template-Karte | Knopf, mit Pop-up |
+| Entitäten, Glance | Bleibt oder wird zu einzelnen Karten | Bleibt oder wird zu einzelnen Karten |
+| Diagramme, Wetter, Landkarte, Spezialkarten | Bleiben unverändert | Bleiben unverändert |
+
+Auch Karten in Stapeln, bedingten Karten und Filterkarten werden umgewandelt.
+
+### Entscheidungen
+
+| Fall | Möglichkeiten |
+| --- | --- |
+| Ein Bedienelement oder eine Aktion hat kein Gegenstück | Ohne diese Funktion, mit Zusatzkarte oder die Originalkarte |
+| Ein Template berechnet den Inhalt | Die Originalkarte, die ähnlichste Karte oder weglassen |
+| Bereichskarte | Eine Karte, ein Pop-up oder die Originalkarte, eine Unteransicht |
+
+Gleiche Fälle werden gemeinsam entschieden, zum Beispiel für alle Räume.
+
+## Bekannte Einschränkungen
+
+- Automatisch erzeugte Dashboards lassen sich nicht prüfen oder umwandeln. Dashboards aus YAML-Dateien können nur das Original sein.
+- Karten anderer Projekte bleiben, wie sie sind. Von [button-card](https://github.com/custom-cards/button-card) werden nur einfache Karten ohne Templates umgewandelt.
+- Eigene Stile, zum Beispiel mit `card_mod`, werden nicht übernommen. Der Bericht nennt sie.
+- Die Last ist eine Stichprobe von 30 Sekunden und zu anderen Tageszeiten anders.
+- Die Regeln gelten für bestimmte Versionen der Karten. Ist eine neuere installiert, erscheint ein Hinweis unter **Einstellungen** > **System** > **Reparaturen**.
+
+## Lizenz
+
+[MIT](LICENSE)
