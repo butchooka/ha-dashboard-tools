@@ -1,7 +1,7 @@
 """Look for problems in a dashboard. Nothing here changes it."""
 
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
 import json
@@ -18,11 +18,14 @@ from .filters import (
     base_name,
     conditions,
     evaluate,
+    filters_of,
     is_moving,
+    matches,
     rules_of,
 )
 from .findings import CLEANUP, Change, Finding, remove_card, without
-from .neutral import as_list, is_template
+from .lists import native_list, title_of
+from .neutral import as_list
 from .rules import CardRule, Config, Deprecation, Rules, is_since
 from .snapshot import Entity, Resource, Snapshot
 from .walk import Node, Path, checksum, entity_ids, strings, walk
@@ -35,6 +38,8 @@ _SHORT_LIST = 15
 # A device with less entities fits onto a dashboard.
 _MANY_OF_A_DEVICE = 10
 _MANY_FILTERS = 3
+# Integrations create these entities only when they are needed.
+_TEMPORARY_DOMAINS = {"geo_location"}
 # A template which watches more entities than this is worth a look.
 _MANY_ENTITIES = 50
 _LONG_HISTORY = 72
@@ -60,7 +65,6 @@ _STATE_COLORS = {
 }
 _CONTROLLED = {"climate", "cover", "light", "media_player", "switch"}
 _COMPARED_STATE = re.compile(r"state\s*===?\s*[\"'](\w+)[\"']")
-_NUMBER = re.compile(r"^\s*>=?\s*(-?[\d.]+)\s*$")
 _LANDSCAPE = re.compile(r"landscape|quer|horizontal|desktop|wide", re.IGNORECASE)
 _PORTRAIT = re.compile(r"portrait|hoch|vertical|mobile|phone|handy", re.IGNORECASE)
 # Texts and spaces can be there twice.
@@ -140,10 +144,15 @@ class Checker:
     def _empty_filters(self) -> Iterator[Finding]:
         """Find filters which can never show anything."""
         for node, selection in self._filters():
-            rules = [
-                rule for rule in rules_of(node.config, "include") if conditions(rule)
-            ]
+            rules = filters_of(node.config, "include")
             if selection.template or not rules:
+                continue
+            empty = [
+                rule
+                for rule, found in zip(rules, selection.includes, strict=True)
+                if not found and not self._is_waiting(rule)
+            ]
+            if not selection.possible and len(empty) < len(rules):
                 continue
             if not selection.possible:
                 other = node.config.get("else")
@@ -160,22 +169,25 @@ class Checker:
                     after=[other] if other else [],
                 )
                 continue
-            empty = [
-                rule
-                for rule, found in zip(rules, selection.includes, strict=True)
-                if not found
-            ]
             if empty:
                 yield Finding(
                     "filter_rule_empty",
                     Group.ERROR,
                     Certainty.LIKELY,
-                    Effort.NONE,
+                    Effort.LOW,
                     [Place.of(node)],
                     {"filter": ", ".join(map(_describe, empty))},
-                    edits=[(node.path, _without_rules("include", empty))],
-                    decision=CLEANUP,
                 )
+
+    def _is_waiting(self, rule: Config) -> bool:
+        """Return True if a rule without a result can find something later."""
+        if any(domain in _describe(rule) for domain in _TEMPORARY_DOMAINS):
+            return True
+        return any(
+            matches(entity, rule, self.snapshot, moving=False)
+            for entity in self.snapshot.entities.values()
+            if not entity.has_state
+        )
 
     def _state_words(self) -> Iterator[Finding]:
         """Find translated words where the technical state is needed."""
@@ -708,7 +720,7 @@ class Checker:
         """Find filters which only differ in the state."""
         for nodes in self._state_filters():
             first = nodes[0]
-            merge = _merge_filters([_state_of(node.config) for node in nodes])
+            merge = _merge_filters([node.config for node in nodes])
             yield Finding(
                 "filter_merge",
                 Group.SIMPLIFY,
@@ -729,8 +741,11 @@ class Checker:
         """Return filters next to each other with the same entities."""
         groups: dict[tuple[Any, ...], list[Node]] = {}
         for node, selection in self._filters():
-            by_state = any(map(is_moving, rules_of(node.config, "include")))
-            if by_state and selection.possible and not selection.template:
+            if (
+                selection.possible
+                and not selection.template
+                and all(_state_of(rule) for rule in filters_of(node.config, "include"))
+            ):
                 key = (node.path[:-1], frozenset(selection.possible))
                 groups.setdefault(key, []).append(node)
         return [nodes for nodes in groups.values() if len(nodes) > 1]
@@ -744,7 +759,13 @@ class Checker:
                 if (entity := self.snapshot.entities.get(item))
             }
             if (
-                len(selection.possible) < _MANY_OF_A_DEVICE
+                selection.template
+                or len(selection.possible) < _MANY_OF_A_DEVICE
+                or any(
+                    is_moving(rule)
+                    for part in ("include", "exclude")
+                    for rule in filters_of(node.config, part)
+                )
                 or len(devices) != 1
                 or not (device_id := devices.pop())
                 or node.path in self._merged_paths()
@@ -753,7 +774,7 @@ class Checker:
             name = self._device_name(device_id, [])
             link = {
                 "type": "shortcut",
-                "label": _title(node.config) or name,
+                "label": title_of(node.config) or name,
                 "icon": "mdi:devices",
                 "tap_action": {
                     "action": "navigate",
@@ -798,7 +819,7 @@ class Checker:
                 )
             ):
                 continue
-            native = _native_list(node, selection.possible, self.snapshot)
+            native = native_list(node, selection, self.snapshot)
             if native is None:
                 continue
             kind, cards = native
@@ -818,9 +839,7 @@ class Checker:
     def _useless_excludes(self) -> Iterator[Finding]:
         """Find exclude rules without any effect."""
         for node, selection in self._filters():
-            rules = [
-                rule for rule in rules_of(node.config, "exclude") if conditions(rule)
-            ]
+            rules = filters_of(node.config, "exclude")
             if selection.template or not selection.possible:
                 continue
             useless = [
@@ -833,11 +852,13 @@ class Checker:
                     "exclude_useless",
                     Group.SIMPLIFY,
                     Certainty.CERTAIN,
-                    Effort.NONE,
+                    Effort.LOW,
                     [Place.of(node)],
-                    {"count": str(len(useless)), "total": str(len(rules))},
-                    edits=[(node.path, _without_rules("exclude", useless))],
-                    decision=CLEANUP,
+                    {
+                        "count": str(len(useless)),
+                        "total": str(len(rules)),
+                        "filter": "`, `".join(map(_describe, useless)),
+                    },
                 )
 
     def _duplicates(self) -> Iterator[Finding]:
@@ -1089,16 +1110,6 @@ def _has_condition(node: Node) -> bool:
     )
 
 
-def _title(config: Config) -> str:
-    """Return the title of a card, or of the one inside of it."""
-    inner = config.get("card")
-    for item in (inner if isinstance(inner, dict) else {}, config):
-        for key in ("title", "heading", "name"):
-            if isinstance(value := item.get(key), str) and value:
-                return value
-    return ""
-
-
 def _describe(rule: Config) -> str:
     """Return the conditions of a filter in one line."""
     return ", ".join(
@@ -1233,7 +1244,11 @@ def _replace(*cards: Config) -> Change:
             if key in ("grid_options", "layout_options", "view_layout")
             and len(cards) == 1
         }
-        return [{**keep, **deepcopy(new)} for new in cards]
+        result = [{**keep, **deepcopy(new)} for new in cards]
+        if shown := as_list(card.get("visibility")):
+            for new in result:
+                new["visibility"] = [*deepcopy(shown), *new.get("visibility", ())]
+        return result
 
     return change
 
@@ -1252,24 +1267,6 @@ def _only_for(card: Config, orientation: str) -> Config:
 def _show_only_for(orientation: str) -> Change:
     """Return a change which hides a card in the other orientation."""
     return lambda card: [_only_for(card, orientation)]
-
-
-def _without_rules(part: str, rules: Iterable[Config]) -> Change:
-    """Return a change which removes rules of a filter."""
-    unwanted = [checksum(rule) for rule in rules]
-
-    def change(card: Config) -> list[Config]:
-        content = dict(card.get("filter") or {})
-        content[part] = [
-            rule
-            for rule in as_list(content.get(part))
-            if checksum(rule) not in unwanted
-        ]
-        if not content[part]:
-            del content[part]
-        return [{**card, "filter": content}]
-
-    return change
 
 
 def _translate_states(words: Mapping[str, str]) -> Change:
@@ -1374,45 +1371,52 @@ def _badge_display(badge: Config) -> list[Config]:
     return [result]
 
 
-def _state_of(config: Config) -> str:
-    """Return the first state in the rules of a filter."""
-    return next(
-        (
-            str(value)
-            for rule in rules_of(config, "include")
-            for key, value in rule.items()
-            if base_name(key) == "state"
-        ),
-        "",
-    )
+def _state_of(rule: Config) -> str | None:
+    """Return the state if this is the only thing in a rule which changes."""
+    moving = [key for key in conditions(rule) if is_moving({key: rule[key]})]
+    if len(moving) != 1 or base_name(moving[0]) != "state":
+        return None
+    state = rule[moving[0]]
+    return state if isinstance(state, str) else None
 
 
-def _merge_filters(states: list[str]) -> Change:
+def _merge_filters(cards: list[Config]) -> Change:
     """Return a change to one filter for all states, in the same order as before."""
+    states = [_state_of(filters_of(card, "include")[0]) or "" for card in cards]
+    titles = [title_of(card) for card in cards]
+    common = [
+        rule
+        for rule in rules_of(cards[0], "exclude")
+        if all(rule in rules_of(card, "exclude") for card in cards)
+    ]
 
     def change(card: Config) -> list[Config]:
         result = deepcopy(card)
-        content = result.get("filter", {})
-        for part in ("include", "exclude"):
-            rules = [
-                {key: value for key, value in rule.items() if base_name(key) != "state"}
-                for rule in rules_of(card, part)
-            ]
-            rules = [deepcopy(rule) for rule in rules if conditions(rule)]
-            for rule in rules:
-                if isinstance(options := rule.get("options"), dict):
-                    options.pop("color", None)
-            content.pop(part, None)
-            if rules:
-                content[part] = rules
+        content = result["filter"]
+        for rule in rules_of(result, "include"):
+            for key in [key for key in rule if base_name(key) == "state"]:
+                del rule[key]
+            if isinstance(options := rule.get("options"), dict):
+                options.pop("color", None)
+        content.pop("exclude", None)
+        if common:
+            content["exclude"] = deepcopy(common)
         result["sort"] = {"method": "state"}
         if states != sorted(states):
             result["sort"]["reverse"] = True
-        if isinstance(inner := result.get("card"), dict):
-            inner.pop("title", None)
+        inner = result.get("card")
+        if isinstance(inner, dict) and "title" in inner:
+            inner["title"] = _common_title(titles)
         return [result]
 
     return change
+
+
+def _common_title(titles: list[str]) -> str:
+    """Return a title for several cards: what they have in common, or all of them."""
+    words = [title.split() for title in titles]
+    common = [word for word in words[0] if all(word in other for other in words)]
+    return " ".join(common) or " / ".join(dict.fromkeys(filter(None, titles)))
 
 
 def _use_statistics(hours: float) -> Change:
@@ -1435,75 +1439,6 @@ def _statistics_graph(config: Config, hours: float) -> Config:
         "period": "hour" if hours <= 14 * 24 else "day",
         "stat_types": ["mean", "min", "max"],
     }
-
-
-def _native_list(
-    node: Node, entities: list[str], snapshot: Snapshot
-) -> tuple[str, list[Config]] | None:
-    """Return native cards with a fixed list instead of a filter."""
-    rules = rules_of(node.config, "include")
-    states = [
-        str(value)
-        for rule in rules
-        for key, value in rule.items()
-        if base_name(key) == "state" and isinstance(value, str | int | float)
-    ]
-    moving = any(
-        is_moving(rule) for rule in (*rules, *rules_of(node.config, "exclude"))
-    )
-    names = sorted(entities, key=lambda item: _natural(snapshot.name(item)))
-    title = _title(node.config)
-    inner = node.config.get("card")
-    inner = deepcopy(inner) if isinstance(inner, dict) else {"type": "entities"}
-    options: Config = next(
-        (rule["options"] for rule in rules if isinstance(rule.get("options"), dict)), {}
-    )
-    limits = [float(found[1]) for state in states if (found := _NUMBER.match(state))]
-    classes = {snapshot.attributes(item).get("device_class") for item in names}
-
-    if limits and len(classes) == 1 and classes <= {"power", "energy"}:
-        card: Config = {"type": "distribution", "entities": names}
-        return "distribution", [{**({"title": title} if title else {}), **card}]
-    if limits:
-        shown = {key: value for key, value in inner.items() if key != "entities"}
-        if inner.get("type") not in ("entities", "glance"):
-            shown = {"type": "glance", **({"title": title} if title else {})}
-        return "threshold", [
-            {
-                "type": "entity-filter",
-                "entities": names,
-                "conditions": [{"condition": "numeric_state", "above": limits[0]}],
-                "card": shown,
-            }
-        ]
-    look = {key: value for key, value in options.items() if not is_template(value)}
-    look = {"type": "tile"} | look if look.get("type") else {"type": "tile"}
-    if len(states) == 1 and all(is_moving(rule) for rule in rules):
-        tiles = [
-            {
-                **look,
-                "entity": item,
-                "visibility": [
-                    {"condition": "state", "entity": item, "state": states[0]}
-                ],
-            }
-            for item in names
-        ]
-        return "visibility", tiles
-    if moving:
-        return None
-    if inner.get("type") in ("entities", "glance") and not options.get("type"):
-        return "list", [{**inner, "entities": names}]
-    return "tiles", [{**look, "entity": item} for item in names]
-
-
-def _natural(name: str) -> list[tuple[int, str]]:
-    """Return a key which sorts "Plug 10" after "Plug 9"."""
-    return [
-        (int(part), "") if part.isdigit() else (-1, part.lower())
-        for part in re.split(r"(\d+)", name)
-        if part
-    ]
 
 
 def to_sections(view: Config) -> list[Config]:

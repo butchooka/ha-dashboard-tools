@@ -12,10 +12,11 @@ from custom_components.dashboard_tools.checks import Checker, to_sections
 from custom_components.dashboard_tools.const import Certainty, Effort, Group
 from custom_components.dashboard_tools.findings import Finding
 from custom_components.dashboard_tools.rules import Config
-from custom_components.dashboard_tools.snapshot import Resource, Snapshot
+from custom_components.dashboard_tools.snapshot import Device, Resource, Snapshot
 from custom_components.dashboard_tools.walk import checksum
 
 from .builders import (
+    MUSHROOM,
     PROBLEM_TEMPLATES,
     RULES,
     auto_entities,
@@ -95,17 +96,17 @@ def test_all_problems_are_found() -> None:
     assert first["filter_empty"] == {"filter": "entity_id: sensor.*_sum_used"}
     assert first["state_word"] == {"word": "Nicht verfügbar", "state": "unavailable"}
     assert (
-        "lamp_0 (light.office_shelf / light.office_desk)"
+        "lamp_0 (light.hall_left / light.hall_right)"
         in (first["mapping_differs"]["elements"])
     )
-    assert first["unavailable_hidden"] == {"entities": "Window 5", "states": "on"}
-    assert first["device_offline"]["count"] == "32"
+    assert first["unavailable_hidden"] == {"entities": "Window 4", "states": "on"}
+    assert first["device_offline"]["count"] == "26"
     assert first["successor"]["new"] == "Lint-Free-Technology/lovelace-auto-entities"
-    assert first["template_load_time"]["count"] == "426"
-    # 426 entities with 0.2 changes per minute, and once per minute for the time
-    assert first["template_load_time"]["rate"] == "86"
+    assert first["template_load_time"]["count"] == "300"
+    # 300 entities with 0.2 changes per minute, and once per minute for the time
+    assert first["template_load_time"]["rate"] == "61"
     assert first["filter_load"]["count"] == "14"
-    assert first["empty_values"]["count"] == "22"
+    assert first["empty_values"]["count"] == "10"
 
 
 def test_every_finding_says_what_the_user_needs() -> None:
@@ -226,7 +227,7 @@ def test_new_versions_are_not_judged() -> None:
     dashboard = view({"type": "tile", "entity": "light.kitchen", "some_new_key": 1})
     home = home_for(dashboard)
     assert "unknown_key" in check(dashboard, home)
-    home.home_assistant = "2027.6.0"
+    home.home_assistant = "2099.1.0"
     assert "unknown_key" not in check(dashboard, home)
 
 
@@ -235,17 +236,18 @@ def test_custom_cards_with_known_versions() -> None:
     card = {"type": "custom:mushroom-light-card", "entity": "light.kitchen", "new": 1}
     dashboard = view(card)
     home = home_for(dashboard)
-    home.versions["piitaya/lovelace-mushroom"] = "5.5.0"
+    home.versions["piitaya/lovelace-mushroom"] = MUSHROOM.checked_version
     assert "unknown_key" in check(dashboard, home)
-    home.versions["piitaya/lovelace-mushroom"] = "7.0.0"
+    home.versions["piitaya/lovelace-mushroom"] = MUSHROOM.below_version
     assert "unknown_key" not in check(dashboard, home)
 
     dashboard = view(auto_entities({"domain": "light"}, some_new_key=1))
     home = home_for(dashboard)
+    checked = str(RULES.cards["custom:auto-entities"].checked)
     for repository, version, known in (
         ("thomasloven/lovelace-auto-entities", "1.16.1", True),
-        ("lint-free-technology/lovelace-auto-entities", "2.9.1", True),
-        ("lint-free-technology/lovelace-auto-entities", "2.10.0", False),
+        ("lint-free-technology/lovelace-auto-entities", checked, True),
+        ("lint-free-technology/lovelace-auto-entities", "99.0.0", False),
     ):
         home.versions = {repository: version}
         assert ("unknown_key" in check(dashboard, home)) is known, version
@@ -298,9 +300,14 @@ def test_resources() -> None:
     assert unused.certainty is Certainty.LIKELY
 
 
-def test_similar_filters() -> None:
+@pytest.mark.parametrize(
+    ("titles", "expected"),
+    [(("On", "Off"), "On / Off"), (("Active lamps", "Inactive lamps"), "lamps")],
+)
+def test_similar_filters(titles: tuple[str, str], expected: str) -> None:
     """Test that a merged filter keeps everything else."""
     options = {"type": "tile", "tap_action": {"action": "toggle"}}
+    pump = {"entity_id": "switch.pump"}
     cards = [
         auto_entities(
             {
@@ -309,24 +316,104 @@ def test_similar_filters() -> None:
                 "options": {**options, "color": color},
             },
             card={"type": "grid", "title": title, "columns": 2},
+            # Only what is excluded from all of them
+            exclude=[{"state": "unavailable"}, *more],
         )
-        for state, color, title in (("on", "green", "On"), ("off", "red", "Off"))
+        for state, color, title, more in (
+            ("on", "green", titles[0], [pump]),
+            ("off", "red", titles[1], []),
+        )
     ]
+    more = [entity("switch.fan"), entity("switch.lamp")]
     dashboard = view(*cards)
-    (finding,) = check(dashboard, home_for(dashboard))["filter_merge"]
+    home = home_for(dashboard, *more)
+    # The entities are different.
+    assert "filter_merge" not in check(dashboard, home)
+    del cards[0]["filter"]["exclude"][1]
+    (finding,) = check(dashboard, home)["filter_merge"]
     assert finding.after == [
         auto_entities(
             {"domain": "switch", "options": options},
-            card={"type": "grid", "columns": 2},
+            card={"type": "grid", "title": expected, "columns": 2},
+            exclude=[{"state": "unavailable"}],
             # "on" was the first one, too.
             sort={"method": "state", "reverse": True},
         )
     ]
     assert len(finding.edits) == 2
-    # The same entities, but not because of their state
+    # Something else than the state decides.
+    cards[0]["filter"]["include"][0]["last_changed"] = "< 5"
+    assert "filter_merge" not in check(dashboard, home)
     for card in cards:
+        card["filter"]["include"][0].pop("last_changed", None)
         del card["filter"]["include"][0]["state"]
-    assert "filter_merge" not in check(dashboard, home_for(dashboard))
+    assert "filter_merge" not in check(dashboard, home)
+
+
+def test_filters_without_a_match() -> None:
+    """Test that nobody deletes a rule which can find something later."""
+    rules = [
+        {"entity_id": "switch.old_*"},
+        # These find something as soon as somebody turns on the heating,
+        {"domain": "climate", "attributes": {"hvac_action": "heating"}},
+        # enables the entity,
+        {"entity_id": "switch.disabled"},
+        # or as soon as there is a thunderstorm.
+        {"domain": "geo_location"},
+    ]
+    more = [entity("climate.kitchen", "heat"), entity("switch.disabled")]
+    more[1] = replace(more[1], has_state=False)
+    for rule in rules[1:]:
+        dashboard = view(auto_entities(rule))
+        found = check(dashboard, home_for(dashboard, *more))
+        assert "filter_empty" not in found, rule
+        assert "filter_rule_empty" not in found, rule
+    dashboard = view(auto_entities(*rules, {"domain": "light"}))
+    (finding,) = check(dashboard, home_for(dashboard, *more))["filter_rule_empty"]
+    assert finding.placeholders == {"filter": "entity_id: switch.old_*"}
+    # The user has to decide if it was meant for later.
+    assert not finding.edits
+
+    dashboard = view(auto_entities(rules[0], **{"else": {"type": "markdown"}}))
+    (finding,) = check(dashboard, home_for(dashboard, *more))["filter_empty"]
+    assert finding.after == [{"type": "markdown"}]
+
+
+def test_needless_excludes() -> None:
+    """Test exclude rules without any effect."""
+    card = auto_entities(
+        {"domain": "switch"},
+        exclude=[
+            {"name": "/[Ll]ow/"},
+            # The card cuts off the last character, so this one matches.
+            {"name": "/Garden*"},
+            {"state": "unavailable"},
+        ],
+    )
+    dashboard = view(card)
+    home = home_for(dashboard, entity("switch.garden", name="Garden pump"))
+    (finding,) = check(dashboard, home)["exclude_useless"]
+    assert finding.placeholders == {
+        "count": "1",
+        "total": "3",
+        "filter": "name: /[Ll]ow/",
+    }
+    assert not finding.edits
+
+
+def test_list_of_a_device() -> None:
+    """Test that only a complete list is the same as the page of the device."""
+    items = [entity(f"switch.port_{number}", device="router") for number in range(12)]
+    for rule, exclude, expected in (
+        ({"device": "Router"}, None, True),
+        ({"device": "Router", "state": "on"}, None, False),
+        ({"device": "Router"}, [{"state": "unavailable"}], False),
+    ):
+        dashboard = view(auto_entities(rule, exclude=exclude))
+        home = home_for(
+            dashboard, *items, devices={"router": Device("router", "Router")}
+        )
+        assert ("filter_device" in check(dashboard, home)) is expected, rule
 
 
 def test_filters_with_a_template_are_left_alone() -> None:
@@ -382,12 +469,13 @@ def test_archived_projects() -> None:
     """Test a card which does not get any updates."""
     card = {"type": "custom:mini-graph-card", "entities": ["sensor.outdoor"]}
     dashboard = view(card)
-    assert "orphaned" not in check(dashboard, home_for(dashboard))
-    rule = replace(RULES.cards["custom:mini-graph-card"], archived=True)
-    rules = replace(RULES, cards={"custom:mini-graph-card": rule})
-    findings = Checker(dashboard, home_for(dashboard), rules, {}).run()
-    (finding,) = [item for item in findings if item.key == "orphaned"]
-    assert finding.source == "https://github.com/kalkih/mini-graph-card"
+    for archived in (False, True):
+        rule = replace(RULES.cards["custom:mini-graph-card"], archived=archived)
+        rules = replace(RULES, cards={"custom:mini-graph-card": rule})
+        findings = Checker(dashboard, home_for(dashboard), rules, {}).run()
+        found = [item.source for item in findings if item.key == "orphaned"]
+        source = "https://github.com/kalkih/mini-graph-card"
+        assert found == ([source] if archived else [])
 
 
 def test_state_words_are_only_technical_states() -> None:

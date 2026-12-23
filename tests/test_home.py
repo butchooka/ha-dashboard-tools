@@ -20,6 +20,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.setup import async_setup_component
 
+from .builders import MUSHROOM
 from .common import (
     HOME,
     SOURCE,
@@ -61,9 +62,16 @@ async def test_snapshot(hass: HomeAssistant, client: MockHAClientWebSocket) -> N
     assert lamp.integration == "example"
     assert lamp.available
     assert result.rate(["light.kitchen", "light.kitchen", "x.y"]) == 2.0
-    # An entity which is turned off still exists.
+    # A disabled entity still exists.
     pump = result.entities["switch.pump"]
-    assert (pump.hidden_by, pump.available) == ("disabled", False)
+    assert not pump.has_state
+    assert not pump.available
+    assert pump.integration == "example"
+    assert lamp.config_entry
+    # The sun has no unique ID, so there are no details.
+    hass.states.async_set("sun.sun", "above_horizon")
+    result = await home.async_snapshot(hass)
+    assert not result.entities["sun.sun"].registered
     # The usual icons are the ones of the frontend.
     assert result.icon("sensor.outdoor_temperature") == "mdi:thermometer"
     assert result.icon("light.living_room") == "mdi:lightbulb"
@@ -199,7 +207,10 @@ async def test_templates(hass: HomeAssistant, client: MockHAClientWebSocket) -> 
     assert found[texts[3]].result == ("light.kitchen",)
 
 
-@pytest.mark.parametrize(("version", "outdated"), [("5.5.0", False), ("6.0.0", True)])
+@pytest.mark.parametrize(
+    ("version", "outdated"),
+    [(MUSHROOM.checked_version, False), (MUSHROOM.below_version, True)],
+)
 async def test_new_version_of_a_card(
     hass: HomeAssistant,
     client: MockHAClientWebSocket,
@@ -222,8 +233,8 @@ async def test_new_version_of_a_card(
     if issue:
         assert issue.translation_placeholders == {
             "name": "Mushroom",
-            "version": "6.0.0",
-            "checked": "5.5.0",
+            "version": version,
+            "checked": MUSHROOM.checked_version,
         }
         # It disappears together with its reason.
         hass.states.async_remove("update.mushroom")
@@ -246,7 +257,7 @@ async def test_diagnostics(
     )
     await hass.async_block_till_done()
     result = await get_diagnostics_for_config_entry(hass, hass_client, entry)
-    assert result["rules"]["mushroom"]["checked"] == "5.5.0"
+    assert result["rules"]["mushroom"]["checked"] == MUSHROOM.checked_version
     (project,) = result["projects"]
     assert project["data"] == {"source": SOURCE, "goal": "check", "target": TARGET}
     assert project["pending"] is False

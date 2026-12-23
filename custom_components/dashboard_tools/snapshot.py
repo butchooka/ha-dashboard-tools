@@ -26,6 +26,10 @@ class Entity:
     labels: frozenset[str] = frozenset()
     category: str | None = None
     hidden_by: str | None = None
+    config_entry: str | None = None
+    # Some entities have no unique ID, others are disabled.
+    registered: bool = True
+    has_state: bool = True
 
     @property
     def domain(self) -> str:
@@ -56,6 +60,8 @@ class Device:
     name: str
     manufacturer: str | None = None
     model: str | None = None
+    # The name before the user has changed it
+    own_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,5 +151,8 @@ class Snapshot:
         return [
             entity
             for entity in self.entities.values()
-            if entity.area == area and not entity.category and not entity.hidden_by
+            if entity.area == area
+            and entity.has_state
+            and not entity.category
+            and not entity.hidden_by
         ]

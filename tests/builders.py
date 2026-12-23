@@ -16,10 +16,16 @@ from custom_components.dashboard_tools.snapshot import (
 from custom_components.dashboard_tools.walk import walk
 
 RULES: Rules = load_rules()
+MUSHROOM = RULES.families["mushroom"]
 NOW = datetime(2026, 5, 10, 12, tzinfo=UTC)
 
 FILTER = "custom:auto-entities"
 FLOORPLAN = "custom:floorplan-card"
+# Options for a filter card with tiles
+TILES: dict[str, Any] = {
+    "card": {"type": "grid", "columns": 2, "square": False},
+    "card_param": "cards",
+}
 MATTER_TEMPLATE = (
     "{% set ns = namespace(found=[]) %}{% for item in integration_entities('matter') %}"
     "{% if is_state(item, 'unavailable') and now() - states[item].last_changed > "
@@ -69,7 +75,7 @@ def snapshot(entities: Iterable[Entity], dashboard: Config, **details: Any) -> S
     """Return the state of an artificial home."""
     result = Snapshot(
         entities={item.entity_id: item for item in entities},
-        home_assistant="2026.12.3",
+        home_assistant=RULES.families["native"].checked_version,
         now=NOW,
         **details,
     )
@@ -96,7 +102,7 @@ def auto_entities(
 
 def _floorplan(name: str, *, swapped: bool) -> Config:
     """Return a floor plan. In one of them, two lamps are mixed up."""
-    lamps = ["light.office_shelf", "light.office_desk"]
+    lamps = ["light.hall_left", "light.hall_right"]
     if swapped:
         lamps.reverse()
     rules: list[Config] = [
@@ -123,9 +129,9 @@ def _floorplan(name: str, *, swapped: bool) -> Config:
                 },
             },
         }
-        for number in range(1, 6)
+        for number in range(1, 5)
     )
-    rules.append({"entity": "media_player.kitchen_kitchen", "element": "speaker"})
+    rules.append({"entity": "media_player.terrace_terrace", "element": "speaker"})
     return {
         "type": FLOORPLAN,
         "config": {"image": f"/local/floorplan/{name}.svg", "rules": rules},
@@ -167,7 +173,7 @@ def problem_dashboard() -> Config:
                     },
                     *(
                         {"type": "tile", "entity": f"switch.wall_{n}", "color": "red"}
-                        for n in range(1, 4)
+                        for n in range(1, 3)
                     ),
                 ],
             },
@@ -188,12 +194,12 @@ def problem_dashboard() -> Config:
                         card={"type": "entities", "title": "Used"},
                     ),
                     auto_entities(
-                        {"entity_id": "sensor.plug_*_power", "state": "> 5"},
+                        {"entity_id": "sensor.plug_*_power", "state": "> 3"},
                         card={"type": "glance", "title": "Active plugs"},
                         sort={"method": "state", "numeric": True, "reverse": True},
                     ),
                     auto_entities(
-                        {"entity_id": "sensor.plug_*_energy", "state": "> 1.1"},
+                        {"entity_id": "sensor.plug_*_energy", "state": "> 0.5"},
                         card={"type": "entities", "title": "Energy"},
                     ),
                     {
@@ -214,7 +220,7 @@ def problem_dashboard() -> Config:
                     {
                         "type": "custom:router-devices-card",
                         "title": "Router",
-                        **{f"color_{number}": "" for number in range(22)},
+                        **{f"color_{number}": "" for number in range(10)},
                     },
                 ],
             },
@@ -229,6 +235,7 @@ def problem_dashboard() -> Config:
                             "options": {"type": "tile", "color": "green"},
                         },
                         title="Active",
+                        **TILES,
                     ),
                     auto_entities(
                         {
@@ -237,6 +244,7 @@ def problem_dashboard() -> Config:
                             "options": {"type": "tile", "color": "red"},
                         },
                         title="Active",
+                        **TILES,
                     ),
                 ],
             },
@@ -244,8 +252,8 @@ def problem_dashboard() -> Config:
                 "title": "Devices",
                 "path": "devices",
                 "cards": [
-                    auto_entities({"device": "Word clock"}),
-                    auto_entities({"device": "Mood light"}),
+                    auto_entities({"device": "Aquarium"}),
+                    auto_entities({"device": "Printer"}),
                     auto_entities({"device": "Weather station"}),
                     {
                         "type": FILTER,
@@ -267,14 +275,16 @@ def problem_dashboard() -> Config:
                         sort={"method": "state", "reverse": True},
                     ),
                     auto_entities(
-                        {"entity_id": "binary_sensor.window_*", "state": "on", **plug}
+                        {"entity_id": "binary_sensor.window_*", "state": "on", **plug},
+                        **TILES,
                     ),
                     auto_entities(
                         {"entity_id": "switch.socket_*", **plug},
                         exclude=[
                             {"entity_id": f"switch.old_socket_{number}"}
-                            for number in range(1, 8)
+                            for number in range(1, 7)
                         ],
+                        **TILES,
                     ),
                 ],
             },
@@ -282,7 +292,7 @@ def problem_dashboard() -> Config:
                 "title": "Music",
                 "path": "music",
                 "cards": [
-                    {"type": "media-control", "entity": "media_player.kitchen_2"}
+                    {"type": "media-control", "entity": "media_player.terrace_2"}
                 ],
             },
         ]
@@ -292,60 +302,60 @@ def problem_dashboard() -> Config:
 def problem_home() -> Snapshot:
     """Return the home for the dashboard with problems."""
     devices = {
-        "clock": Device("clock", "Word clock"),
-        "mood": Device("mood", "Mood light"),
+        "aquarium": Device("aquarium", "Aquarium"),
+        "printer": Device("printer", "Printer"),
         "weather": Device("weather", "Weather station"),
-        "speaker_1": Device("speaker_1", "Kitchen"),
-        "speaker_2": Device("speaker_2", "Kitchen"),
+        "speaker_1": Device("speaker_1", "Terrace"),
+        "speaker_2": Device("speaker_2", "Terrace"),
     }
     entities = [
         sensor("sensor.outdoor_temperature", "12.3", "temperature", "°C"),
         entity("light.living_room"),
-        entity("light.office_shelf"),
-        entity("light.office_desk"),
-        *(entity(f"switch.wall_{number}") for number in range(1, 4)),
+        entity("light.hall_left"),
+        entity("light.hall_right"),
+        *(entity(f"switch.wall_{number}") for number in range(1, 3)),
         *(
             entity(
                 f"binary_sensor.window_{number}",
-                "unavailable" if number == 5 else "off",
+                "unavailable" if number == 4 else "off",
                 attributes={"device_class": "window"},
             )
-            for number in range(1, 6)
+            for number in range(1, 5)
         ),
         *(
             sensor(f"sensor.plug_{number}_power", str(number), "power", "W")
-            for number in range(1, 13)
+            for number in range(1, 11)
         ),
         *(
             sensor(f"sensor.plug_{number}_energy", str(number / 4), "energy", "kWh")
-            for number in range(1, 13)
+            for number in range(1, 11)
         ),
-        *(entity(f"switch.internet_{number}") for number in range(25)),
+        *(entity(f"switch.internet_{number}") for number in range(20)),
         *(
             entity(f"switch.container_{number}", "on" if number % 3 else "off")
-            for number in range(12)
+            for number in range(10)
         ),
         *(
-            entity(f"sensor.clock_{number}", "unavailable", device="clock")
-            for number in range(17)
+            entity(f"sensor.aquarium_{number}", "unavailable", device="aquarium")
+            for number in range(15)
         ),
         *(
-            entity(f"sensor.mood_{number}", "unavailable", device="mood")
-            for number in range(14)
+            entity(f"sensor.printer_{number}", "unavailable", device="printer")
+            for number in range(10)
         ),
-        *(entity(f"sensor.weather_{n}", "5", device="weather") for n in range(34)),
-        *(entity(f"sensor.matter_{n}", "1", integration="matter") for n in range(426)),
+        *(entity(f"sensor.weather_{n}", "5", device="weather") for n in range(30)),
+        *(entity(f"sensor.matter_{n}", "1", integration="matter") for n in range(300)),
         *(
             sensor(f"sensor.remote_{number}_battery", "80", "battery", "%")
-            for number in range(31)
+            for number in range(20)
         ),
-        *(entity(f"sensor.pollen_{number}", str(number % 3)) for number in range(8)),
-        *(entity(f"switch.socket_{number}") for number in range(7)),
-        entity("media_player.kitchen_2", "idle", "Kitchen", device="speaker_1"),
+        *(entity(f"sensor.pollen_{number}", str(number % 3)) for number in range(6)),
+        *(entity(f"switch.socket_{number}") for number in range(6)),
+        entity("media_player.terrace_2", "idle", "Terrace", device="speaker_1"),
         entity(
-            "media_player.kitchen_kitchen",
+            "media_player.terrace_terrace",
             "idle",
-            "Kitchen Kitchen",
+            "Terrace Terrace",
             device="speaker_2",
         ),
     ]
@@ -376,7 +386,7 @@ def problem_home() -> Snapshot:
 
 PROBLEM_TEMPLATES = {
     MATTER_TEMPLATE: TemplateUse(
-        frozenset(f"sensor.matter_{number}" for number in range(426)),
+        frozenset(f"sensor.matter_{number}" for number in range(300)),
         time=True,
         result=("sensor.matter_1",),
     )

@@ -32,7 +32,9 @@ def places_text(places: Sequence[Place], texts: Texts) -> str:
     if len(names) <= _MANY_PLACES:
         return ", ".join(names)
     views = Counter(place.view for place in places)
-    return ", ".join(f"{view} ({count})" for view, count in views.items())
+    return ", ".join(
+        f"{view} ({count})" if count > 1 else view for view, count in views.items()
+    )
 
 
 def _place(place: Place, texts: Texts) -> str:

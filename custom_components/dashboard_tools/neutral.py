@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 import re
 from typing import Any
 
+from .colors import color_template, plain_color
 from .rules import CardRule, Config, Rules
 
 ACTIONS = ("tap", "hold", "double_tap", "icon_tap", "icon_hold", "icon_double_tap")
@@ -120,20 +121,28 @@ def read(
         key = spec if isinstance(spec, str) else spec["key"]
         used.add(key.partition(".")[0])
         value = _get(config, key)
+        if name == "color":
+            value = plain_color(value)
         if isinstance(spec, str):
             if value not in (_MISSING, None, "", rule.defaults.get(key, _MISSING)):
                 item.values[name] = value
         elif "value" in spec:
             if (spec.get("default") if value is _MISSING else value) == spec["value"]:
                 item.values[name] = True
-        elif value is not _MISSING:
+        elif value in (_MISSING, None, ""):
+            continue
+        elif spec["kind"] == "name":
+            read_name(value, item)
+        else:
             _read_content(value, spec, item)
     _read_features(config, rule, rules, item, attributes or {})
     used |= _feature_keys(rule)
     for key, value in config.items():
         if key in used or rule.defaults.get(key, _MISSING) == value:
             continue
-        if key in rules.common_keys:
+        if key == "visibility":
+            item.common[key] = with_entity(value, item.entity)
+        elif key in rules.common_keys:
             item.common[key] = value
         elif key in rule.functions:
             item.functions.append(key)
@@ -142,6 +151,32 @@ def read(
         else:
             item.unknown.append(key)
     return item
+
+
+def read_name(value: Any, item: Item) -> None:
+    """Read a name for which the card has no other choice than a template."""
+    if name := value if (known := parse_name(value)) is None else known:
+        item.values["name"] = name
+
+
+def with_entity(conditions: Any, entity: str) -> list[Any]:
+    """Name the entity in conditions which mean the one of their card.
+
+    Only Home Assistant itself knows which one this is.
+    """
+    result = []
+    for condition in as_list(conditions):
+        if isinstance(condition, dict) and entity:
+            if "conditions" in condition:
+                inner = with_entity(condition["conditions"], entity)
+                condition = {**condition, "conditions": inner}
+            elif condition.get("condition", "state") in (
+                "numeric_state",
+                "state",
+            ) and not condition.keys() & {"entity", "entity_id"}:
+                condition = {"condition": "state", "entity": entity, **condition}
+        result.append(condition)
+    return result
 
 
 def _read_content(value: Any, spec: Mapping[str, Any], item: Item) -> None:
@@ -326,6 +361,8 @@ def write(
     values = dict(item.values)
     if rule.kind == "template":
         _write_templates(result, values, attributes, language)
+        if item.entity:
+            values["color"] = color_template(values.get("color"), item.domain)
         if icon and "icon" not in values:
             # Unlike other cards, this one has no icon without being told to.
             values["icon"] = icon
@@ -338,6 +375,8 @@ def write(
             _set(result.config, spec, value)
         elif "value" in spec:
             _set(result.config, spec["key"], spec["value"])
+        elif spec["kind"] == "name":
+            _set(result.config, spec["key"], name_template(value))
         elif not _write_content(result.config, value, spec):
             result.lost.append("content")
     for feature in item.features:
@@ -421,15 +460,23 @@ def _write_feature(
     result.changed.extend(f"{name}: {key}" for key in feature if key not in handled)
 
 
-# Templates of Mushroom
+# Templates
 
 _NAME = "{{ state_attr(entity, 'friendly_name') }}"
 _NAME_PARTS = {
-    "entity": _NAME,
-    "device": "{{ device_name(entity) }}",
-    "area": "{{ area_name(entity) }}",
-    "floor": "{{ floor_name(entity) }}",
+    # An entity without a name of its own has the one of its device.
+    "entity": "{{ entity_name(entity, fallback=True) }}",
+    "device": "{{ device_name(entity) or '' }}",
+    "area": "{{ area_name(entity) or '' }}",
+    "floor": "{{ floor_name(entity) or '' }}",
 }
+# The same if the device is a part of the name anyway
+_OWN_NAME = "{{ entity_name(entity) }}"
+_NAME_TYPES = {
+    **{template: kind for kind, template in _NAME_PARTS.items()},
+    _OWN_NAME: "entity",
+}
+_KNOWN_NAMES = re.compile(f"({'|'.join(map(re.escape, _NAME_TYPES))})")
 _TIME = "{{{{ relative_time(states[entity].{}) }}}}"
 _TIMES = ("last_changed", "last_updated")
 _ATTRIBUTE = re.compile(r"\{\{ state_attr\(entity, '(\w+)'\) \}\}")
@@ -485,13 +532,18 @@ def name_template(name: Any) -> str:
     """Return a template with the name the native card would show."""
     if isinstance(name, str):
         return name
-    parts = []
-    for part in as_list(name):
-        if isinstance(part, dict) and part.get("type") == "text":
-            parts.append(str(part.get("text", "")))
-        elif isinstance(part, dict):
-            parts.append(_NAME_PARTS.get(str(part.get("type")), _NAME))
-    return " ".join(parts) or _NAME
+    parts = [part for part in as_list(name) if isinstance(part, dict)]
+    with_device = any(part.get("type") == "device" for part in parts)
+    texts = []
+    for part in parts:
+        kind = str(part.get("type"))
+        if kind == "text":
+            texts.append(str(part.get("text", "")))
+        elif kind == "entity" and with_device:
+            texts.append(_OWN_NAME)
+        elif kind in _NAME_PARTS:
+            texts.append(_NAME_PARTS[kind])
+    return " ".join(texts) or _NAME
 
 
 def is_translatable(content: Iterable[str], language: str) -> bool:
@@ -506,8 +558,12 @@ def state_template(entity: str, attributes: Mapping[str, Any], language: str) ->
     """Return a template with the state. The entity is a variable or a quoted ID."""
     if _UNIT not in attributes:
         return f"{{{{ state_translated({entity}) }}}}"
-    comma = " | replace('.', ',')" if language in _COMMA else ""
-    return f"{{{{ states({entity}, with_unit=True){comma} }}}}"
+    return f"{{{{ states({entity}, with_unit=True){comma_filter(language)} }}}}"
+
+
+def comma_filter(language: str) -> str:
+    """Return the end of a template with a number, in the way a language writes it."""
+    return " | replace('.', ',')" if language in _COMMA else ""
 
 
 def content_template(
@@ -587,17 +643,17 @@ def parse_name(text: Any) -> Any:
         return None
     if text == _NAME:
         return ""
-    if "{{" not in text and "{%" not in text:
+    if not is_template(text):
         return text
-    types = {template: kind for kind, template in _NAME_PARTS.items()}
-    rest, parts = text, []
-    while rest:
-        found = next((item for item in types if rest.startswith(item)), None)
-        if found is None:
+    parts = []
+    for part in map(str.strip, _KNOWN_NAMES.split(text)):
+        if kind := _NAME_TYPES.get(part):
+            parts.append({"type": kind})
+        elif is_template(part):
             return None
-        parts.append({"type": types[found]})
-        rest = rest[len(found) :].lstrip(" ")
-    return parts
+        elif part:
+            parts.append({"type": "text", "text": part})
+    return parts[0] if len(parts) == 1 else parts
 
 
 def parse_content(text: Any) -> list[str] | None:

@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
+from .colors import color_template
 from .neutral import (
     Item,
     Written,
@@ -14,6 +15,8 @@ from .neutral import (
     parse_content,
     parse_name,
     read,
+    read_name,
+    with_entity,
 )
 from .rules import Config, Rules
 from .snapshot import Snapshot
@@ -110,6 +113,8 @@ def read_chip(config: Config) -> Item:
 def read_sub_button(config: Config) -> Item:
     """Read a small button of a Bubble Card."""
     item = _read(config)
+    if name := item.values.pop("name", None):
+        read_name(name, item)
     kind = config.get("sub_button_type", "default")
     if kind != "default":
         item.values["special"] = str(config.get("select_attribute") or kind)
@@ -173,7 +178,7 @@ def _read(config: Config) -> Item:
         if config.get(key):
             item.values[name] = config[key]
     if visibility := config.get("visibility"):
-        item.common["visibility"] = visibility
+        item.common["visibility"] = with_entity(visibility, item.entity)
     for key in config:
         if key in _LOOKS:
             item.dropped.append(key)
@@ -287,7 +292,9 @@ def write_template_badge(item: Item, snapshot: Snapshot) -> Written:
         "type": "custom:mushroom-template-badge",
         "entity": item.entity or None,
         "icon": None if values.get("hide_icon") else icon,
-        "color": values.get("color"),
+        "color": color_template(values.get("color"), item.domain)
+        if item.entity
+        else values.get("color"),
         "content": state or name,
         "label": name if state else None,
     }
@@ -346,10 +353,11 @@ def write_sub_button(item: Item, snapshot: Snapshot) -> Written:
     content = None
     if item.entity and not values.get("hide_state"):
         content = [_TIMES.get(part, part) for part in values.get("content", ["state"])]
-    named = values.get("show_name") or (values.get("name") and not item.entity)
+    name = values.get("name")
+    named = values.get("show_name") or (name and not item.entity)
     result.config = {
         "entity": item.entity or None,
-        "name": values.get("name"),
+        "name": name_template(name) if name else None,
         "icon": values.get("icon"),
         "show_name": True if named else None,
         "show_icon": False if values.get("hide_icon") else None,

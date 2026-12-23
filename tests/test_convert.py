@@ -5,11 +5,20 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.dashboard_tools.convert import Converter, Result
+from custom_components.dashboard_tools.rooms import room_values, sensor_of
 from custom_components.dashboard_tools.rules import Config
 from custom_components.dashboard_tools.snapshot import Area, Snapshot
 from custom_components.dashboard_tools.walk import checksum, entity_ids, walk
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+)
+from homeassistant.helpers.template import Template
 
 from .builders import RULES, auto_entities, entity, sensor, snapshot
 
@@ -174,6 +183,92 @@ def test_there_and_back(family: str, cards: list[Config]) -> None:
             path = {"navigation_path": "/new/kitchen"}
             expected = {**expected, "double_tap_action": {**NAVIGATE, **path}}
         assert card == expected
+
+
+# Names of several parts, and the template for cards which only know texts
+NAMES: list[tuple[Any, str, str]] = [
+    ({"type": "entity"}, "{{ entity_name(entity, fallback=True) }}", "Power"),
+    ({"type": "device"}, "{{ device_name(entity) or '' }}", "Pump"),
+    (
+        [{"type": "device"}, {"type": "entity"}],
+        "{{ device_name(entity) or '' }} {{ entity_name(entity) }}",
+        "Pump Power",
+    ),
+    (
+        [{"type": "area"}, {"type": "text", "text": "in the garden"}],
+        "{{ area_name(entity) or '' }} in the garden",
+        "Shed in the garden",
+    ),
+    ({"type": "floor"}, "{{ floor_name(entity) or '' }}", ""),
+    ({"type": "text", "text": "Only text"}, "Only text", "Only text"),
+    # Without a template for it, the complete name is the best one.
+    (
+        {"type": "parent_device"},
+        "{{ state_attr(entity, 'friendly_name') }}",
+        "Pump Power",
+    ),
+]
+
+
+@pytest.mark.parametrize(("name", "template"), [item[:2] for item in NAMES])
+def test_names_as_a_template(name: Any, template: str) -> None:
+    """Test that cards which reject a list of names get a text."""
+    badge = {"type": "entity", "entity": "switch.pump", "name": name}
+    heading = {"type": "heading", "heading": "Garden", "badges": [badge]}
+    glance = {"type": "glance", "entities": [{"entity": "switch.pump", "name": name}]}
+    source = board(tile("switch.pump", name=name), heading, glance)
+    source["views"][0]["badges"] = [{**badge, "show_name": True}]
+    first, second = convert(source, "bubble").config["views"][0]["sections"]
+    (bar,), (card, separator, grid) = first["cards"], second["cards"]
+    assert bar["sub_button"]["bottom"][0]["group"][0]["name"] == template
+    assert card["name"] == template
+    assert separator["sub_button"]["main"][0]["name"] == template
+    assert grid["cards"][0]["name"] == template
+
+    # These cards know such names, and the other ones know templates.
+    mushroom = convert(source, "mushroom")
+    card, _, chips, grid = cards_of(mushroom)
+    assert card["name"] == chips["chips"][0]["name"] == grid["cards"][0]["name"] == name
+    (label,) = mushroom.config["views"][0]["badges"]
+    assert label["label"] == template
+
+    if name != {"type": "parent_device"}:
+        cards = board(tile("switch.pump", name=name), heading)
+        native = convert(convert(cards, "bubble").config, "native")
+        assert not (native.decisions or native.lost)
+        card, title = cards_of(native)
+        text = "Only text" if template == "Only text" else name
+        assert card["name"] == title["badges"][0]["name"] == text
+
+
+@pytest.mark.parametrize(("name", "template", "expected"), NAMES)
+async def test_result_of_the_names(
+    hass: HomeAssistant, name: Any, template: str, expected: str
+) -> None:
+    """Test the templates with Home Assistant itself."""
+    entry = MockConfigEntry()
+    entry.add_to_hass(hass)
+    area = ar.async_get(hass).async_create("Shed")
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("test", "pump")}, name="Pump"
+    )
+    dr.async_get(hass).async_update_device(device.id, area_id=area.id)
+    registry = er.async_get(hass)
+    for own, full in (("Power", "Pump Power"), (None, "Pump")):
+        item = registry.async_get_or_create(
+            "switch",
+            "test",
+            f"unique_{own}",
+            config_entry=entry,
+            device_id=device.id,
+            has_entity_name=True,
+            original_name=own,
+        )
+        hass.states.async_set(item.entity_id, "on", {"friendly_name": full})
+        text = Template(template, hass).async_render({"entity": item.entity_id})
+        if own is None:
+            expected = {"Power": "Pump", "Pump Power": "Pump"}.get(expected, expected)
+        assert text == expected, name
 
 
 @pytest.mark.parametrize("family", ["mushroom", "bubble"])
@@ -556,6 +651,12 @@ def test_badges() -> None:
     assert view["badges"][1:] == badges[1:]
     assert len(view["sections"]) == 1
 
+    # A bar would be too wide for one of the columns.
+    result = convert({"views": [{"cards": [], "badges": badges}]}, "bubble")
+    assert result.config["views"][0] == {"cards": [], "badges": badges}
+    assert result.kept == {"badge": 3}
+    assert not result.decisions
+
 
 # Lists
 
@@ -604,12 +705,18 @@ def test_containers() -> None:
             "tabs": [{"attributes": {"label": "A"}, "card": pump}],
         },
     ]
-    stack, conditional, tabbed = cards_of(convert(board(*cards), "mushroom"))
-    assert [card["type"] for card in stack["cards"]] == [
-        "custom:mushroom-entity-card",
+    result = convert(board(*cards), "mushroom")
+    stack, conditional, tabbed = cards_of(result)
+    # The heading still takes one of the two columns.
+    card, heading = stack["cards"]
+    assert card["type"] == "custom:mushroom-entity-card"
+    assert heading["type"] == "vertical-stack"
+    assert [item["type"] for item in heading["cards"]] == [
         "custom:mushroom-title-card",
         "custom:mushroom-chips-card",
     ]
+    back = convert(result.config, "native")
+    assert [item["type"] for item in cards_of(back)[0]["cards"]] == ["tile", "heading"]
     assert conditional["conditions"] == condition
     assert conditional["card"]["type"] == "custom:mushroom-entity-card"
     assert tabbed["tabs"][0]["attributes"] == {"label": "A"}
@@ -626,6 +733,26 @@ def test_one_card_becomes_several_ones() -> None:
     (result,) = convert_card(card, "mushroom")
     assert result["card"]["type"] == "vertical-stack"
     assert len(result["card"]["cards"]) == 2
+
+
+def test_order_of_the_new_cards() -> None:
+    """Test that cards which belong together do not end up in different columns."""
+    glance = {"type": "glance", "title": "Garden", "entities": ["switch.pump"]}
+    expected = ["custom:mushroom-title-card", "grid"]
+
+    def types(cards: list[Config]) -> list[str]:
+        return [card["type"] for card in cards]
+
+    assert types(convert_card(glance, "mushroom")) == expected
+    stack = {"type": "vertical-stack", "cards": [glance]}
+    assert types(convert_card(stack, "mushroom")[0]["cards"]) == expected
+    # Older views put every card wherever there is space.
+    view = convert({"views": [{"cards": [glance]}]}, "mushroom").config["views"][0]
+    (stack,) = view["cards"]
+    assert (stack["type"], types(stack["cards"])) == ("vertical-stack", expected)
+    # A pop-up is only visible after it was opened.
+    view = convert({"views": [{"cards": [AREA]}]}, "bubble").config["views"][0]
+    assert [card["card_type"] for card in view["cards"]] == ["button", "pop-up"]
 
 
 def test_filters() -> None:
@@ -718,9 +845,8 @@ def test_what_a_room_loses() -> None:
     assert losses("/api/image/1", display_type="compact") == []
     assert losses(display_type="camera") == ["picture"]
     assert losses(alert_classes=["smoke"]) == ["alerts"]
-    assert losses(sensor_classes=["temperature", "humidity"]) == []
-    # The average of all sensors, there are none of this kind
-    assert losses(sensor_classes=["temperature", "power"]) == ["values"]
+    # Without any sensor for the power, the native card does not show it either.
+    assert losses(sensor_classes=["temperature", "humidity", "power"]) == []
 
 
 def test_room_with_templates() -> None:
@@ -751,6 +877,12 @@ def test_room_for_bubble() -> None:
     assert decision.default == "b"
     button, popup = cards_of(result)
     assert button["button_action"]["tap_action"]["navigation_path"] == "#kitchen"
+    # Small buttons for the values would cover the name.
+    assert button["state_content"] == [
+        "{{ states('sensor.kitchen_temperature', with_unit=True) }}",
+        "{{ states('sensor.kitchen_humidity', with_unit=True) }}",
+    ]
+    assert "sub_button" not in button
     assert popup["card_type"] == "pop-up"
     assert popup["hash"] == "#kitchen"
     # The content comes from the view to which the room led before.
@@ -762,8 +894,81 @@ def test_room_for_bubble() -> None:
     views = back.config["views"]
     assert [view["title"] for view in views] == ["Home", "Kitchen", "Kitchen"]
     (card,) = cards_of(back)
+    assert card["type"] == "area"
+    assert card["sensor_classes"] == ["temperature", "humidity"]
     assert card["tap_action"]["navigation_path"] == "/new/kitchen"
     assert cards_of(back, 2)[0]["entity"] == "light.kitchen"
+
+    mushroom = convert(result.config, "mushroom")
+    assert mushroom.decisions[0].kind == "area"
+    (card,) = cards_of(mushroom)
+    assert card["secondary"].count(" · ") == 1
+
+
+ROOM = [
+    sensor("sensor.a", "21.46", "temperature", "°C", area="kitchen", device="a"),
+    sensor("sensor.b", "unavailable", "temperature", "°C", area="kitchen"),
+    sensor("sensor.c", "23.1", "temperature", "°C", area="kitchen"),
+    sensor("sensor.d", "70", "temperature", "°F", area="kitchen"),
+    sensor("sensor.e", "1100.3", "carbon_dioxide", "ppm", area="kitchen"),
+    sensor("sensor.f", "900", "carbon_dioxide", "ppm", area="kitchen"),
+    sensor("sensor.g", "1.5", "power", "W", area="kitchen"),
+    sensor("sensor.h", "2.25", "power", "W", area="kitchen"),
+    sensor("sensor.i", "99", "power", "W", area="kitchen"),
+    sensor("sensor.j", "99", "power", "W", area="kitchen", category="diagnostic"),
+    sensor("sensor.k", "unknown", "illuminance", "lx", area="kitchen"),
+    sensor("sensor.l", "unknown", "illuminance", "lx", area="kitchen"),
+    sensor("sensor.m", "5", "voltage", "V", area="kitchen"),
+]
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+async def test_values_of_a_room(hass: HomeAssistant, language: str) -> None:
+    """Test that the values are the same as on the native card."""
+    home = snapshot(ROOM, {}, areas={"kitchen": Area("kitchen", "Kitchen")})
+    home.language = language
+    for item in ROOM:
+        hass.states.async_set(item.entity_id, item.state, item.attributes)
+    classes = ["temperature", "carbon_dioxide", "power", "gas", "illuminance"]
+    templates, complete = room_values(
+        home, "kitchen", [*classes, "voltage"], ["sensor.i"]
+    )
+    assert complete
+    # The value in the middle, the total for the power, and nothing for the gas
+    expected = ["22.3 °C", "1000 ppm", "3.8 W", "– lx", "5 V"]
+    if language == "de":
+        expected = [text.replace(".", ",") for text in expected]
+    shown = [Template(text, hass).async_render() for text in templates]
+    assert shown == expected
+    sensors = [sensor_of(text) for text in templates]
+    assert sensors == ["sensor.a", "sensor.e", "sensor.g", "sensor.k", "sensor.m"]
+    assert sensor_of("{{ states('sensor.a') }}") is None
+
+
+@pytest.mark.parametrize(
+    ("device", "attribute", "complete"),
+    [
+        ("heating", "current_temperature", False),
+        # The same device has a sensor.
+        ("a", "current_temperature", True),
+        ("heating", "target_temperature", True),
+    ],
+)
+def test_values_without_a_sensor(device: str, attribute: str, complete: bool) -> None:
+    """Test a heating which also measures the temperature."""
+    heating = entity(
+        "climate.kitchen", device=device, area="kitchen", attributes={attribute: 21}
+    )
+    source = board({**AREA, "sensor_classes": ["temperature", "carbon_dioxide"]})
+    areas = {"kitchen": Area("kitchen", "Kitchen")}
+    home = snapshot([*ROOM, heating], source, areas=areas)
+    result = Converter(RULES, "mushroom", home, {}).run(source)
+    assert result.decisions[0].options[0].lost == ([] if complete else ["values"])
+    (card,) = cards_of(result)
+    assert "sensor.a" in card["secondary"]
+    # And back to the native card
+    back = Converter(RULES, "native", home, {}).run(result.config)
+    assert cards_of(back)[0]["sensor_classes"] == ["temperature", "carbon_dioxide"]
 
 
 # The complete dashboard

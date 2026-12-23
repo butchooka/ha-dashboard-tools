@@ -1,12 +1,17 @@
 """Compare the rule files with the latest releases of all cards.
 
-New versions are written into the rule files, together with a text for a pull request.
-The rules themselves never change automatically: somebody has to compare the changes of
-a card with its rule file, and test them, before the pull request is merged.
+New versions are written into the rule files as "latest". The rules themselves never
+change automatically: somebody has to compare the changes of a card with its rule file,
+and test them. Only then "checked" gets the new version, because Home Assistant warns
+about all versions after this one.
 
-    python scripts/check_releases.py pull_request.md
+    python scripts/check_releases.py
+
+The name of a file is optional. It gets the text for a pull request, if there is
+something new.
 """
 
+import base64
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 import json
@@ -21,6 +26,9 @@ import urllib.request
 FOLDER = Path(__file__).parents[1] / "custom_components/dashboard_tools/rules"
 FAMILIES = ("native", "mushroom", "bubble")
 GITHUB = "https://github.com"
+# The native cards are not in the repository of Home Assistant itself.
+FRONTEND = "home-assistant/frontend"
+FRONTEND_VERSION = "homeassistant/components/frontend/manifest.json"
 
 # Returns the answer of the GitHub API for a path, or None if there is nothing.
 type Get = Callable[[str], Mapping[str, Any] | None]
@@ -30,6 +38,7 @@ Before merging:
 
 - [ ] Compare the changes with the rule file: new, renamed, and removed keys
 - [ ] Raise `versions.below` if the new version is not covered yet
+- [ ] Raise `checked` when the rules fit, and delete `latest`
 - [ ] Convert a dashboard there and back in a test instance
 """
 
@@ -54,22 +63,47 @@ def load() -> dict[str, dict[str, Any]]:
     }
 
 
+def write_latest(rules: dict[str, Any], latest: Any) -> None:
+    """Write the latest version directly below the checked one."""
+    content = {key: value for key, value in rules.items() if key != "latest"}
+    rules.clear()
+    for key, value in content.items():
+        rules[key] = value
+        if key == "checked":
+            rules["latest"] = latest
+
+
+def changes(rules: Mapping[str, Any], get: Get, tag: str) -> str:
+    """Return the link to everything that has changed since the last check."""
+    repository = rules["repository"]
+    old = rules["checked"]["version"]
+    if rules["family"] == "native":
+        manifest = get(f"repos/{repository}/contents/{FRONTEND_VERSION}?ref={tag}")
+        text = base64.b64decode(manifest["content"]).decode() if manifest else ""
+        before = re.search(rf"{FRONTEND}/blob/([\d.]+)/", rules["source"])
+        after = re.search(r"home-assistant-frontend==([\d.]+)", text)
+        if before and after:
+            return f"{GITHUB}/{FRONTEND}/compare/{before[1]}...{after[1]}"
+    prefix = "v" if tag.startswith("v") else ""
+    return f"{GITHUB}/{repository}/compare/{prefix}{old}...{tag}"
+
+
 def check_family(rules: dict[str, Any], get: Get, today: str) -> str | None:
-    """Update the version of a family. Return a row of a table if there is a new one."""
+    """Note the latest version of a family. Return a row of a table if it is new."""
     repository = rules["repository"]
     release = get(f"repos/{repository}/releases/latest")
     if release is None:
         return f"| {rules['name']} | {rules['checked']['version']} | not found | |"
     tag = str(release["tag_name"])
     old = rules["checked"]["version"]
-    if numbers(tag) <= numbers(old):
+    known = rules.get("latest", rules["checked"])["version"]
+    if numbers(tag) <= max(numbers(known), numbers(old)):
         return None
-    prefix = "v" if tag.startswith("v") else ""
     new = tag.removeprefix("v")
-    rules["checked"] = {"version": new, "date": today}
+    write_latest(rules, {"version": new, "date": today})
     covered = numbers(new) < numbers(rules["versions"]["below"])
     links = [
-        f"[changes]({GITHUB}/{repository}/compare/{prefix}{old}...{tag})",
+        f"[changes]({changes(rules, get, tag)})",
         f"[release]({release['html_url']})",
         f"[keys]({rules['source']})",
     ]
@@ -87,8 +121,9 @@ def check_cards(rules: dict[str, Any], get: Get) -> list[str]:
             current = rule.get("successor", rule)["repository"]
             release = get(f"repos/{current}/releases/latest") or {}
             new = str(release.get("tag_name", old)).removeprefix("v")
-            if numbers(new) > numbers(old):
-                rule["checked"] = new
+            known = rule.get("latest", old)
+            if numbers(new) > max(numbers(known), numbers(old)):
+                write_latest(rule, new)
                 lines.append(f"- `{card}`: [{old} > {new}]({release['html_url']})")
         project = get(f"repos/{repository}")
         if project is None:
@@ -143,7 +178,8 @@ def main() -> None:
         return
     for name, content in contents.items():
         (FOLDER / f"{name}.json").write_text(dumped(content), encoding="utf-8")
-    Path(sys.argv[1]).write_text(text, encoding="utf-8")
+    if len(sys.argv) > 1:
+        Path(sys.argv[1]).write_text(text, encoding="utf-8")
 
 
 if __name__ == "__main__":

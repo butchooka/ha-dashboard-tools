@@ -104,11 +104,13 @@ def test_every_option_has_a_text(selector: str, wanted: Any) -> None:
 def test_every_finding_has_its_texts() -> None:
     """Test the findings which the code can create, and that there are no others."""
     code = (FOLDER / "checks.py").read_text(encoding="utf-8")
+    lists = (FOLDER / "lists.py").read_text(encoding="utf-8")
     keys = set(re.findall(r'(?:Finding\(|_cleanup\(|_resource\()\s*"(\w+)"', code))
-    kinds = re.findall(r'return "(\w+)", (?:\[|tiles)', code)
+    kinds = re.findall(r'return "(\w+)"(?:, \[| if )', lists)
+    kinds += re.findall(r'else "(\w+)", cards', lists)
+    assert len(kinds) == 5
     keys |= {f"filter_fixed_{kind}" for kind in kinds}
     keys |= {item["key"] for item in RULES.families["native"].announcements}
-    keys |= {"filter_fixed_threshold"}
     quoted = set(re.findall(r'"(\w+)"', code))
     known = options("finding_title")
     assert keys <= known

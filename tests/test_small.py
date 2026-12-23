@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 
+from custom_components.dashboard_tools.colors import color_template, plain_color
 from custom_components.dashboard_tools.neutral import Written
 from custom_components.dashboard_tools.rules import Config
 from custom_components.dashboard_tools.small import (
@@ -14,6 +15,8 @@ from custom_components.dashboard_tools.small import (
     WRITE_VIEW_BADGE,
     read_view_badge,
 )
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.template import Template
 
 from .builders import RULES, entity, sensor, snapshot
 from .test_convert import board, cards_of, convert, tile
@@ -402,3 +405,80 @@ def test_small_buttons_inside_of_a_card() -> None:
     assert cards_of(result) == [
         tile("light.living_room", "light-brightness", hide_state=True)
     ]
+
+
+def test_conditions_for_the_own_entity() -> None:
+    """Test conditions which mean the entity of their card without naming it."""
+    visibility = [
+        {"condition": "state", "state_not": "0"},
+        {
+            "condition": "or",
+            "conditions": [
+                {"condition": "numeric_state", "above": 5},
+                {"condition": "state", "entity": "light.kitchen", "state": "on"},
+                {"condition": "screen", "media_query": "print"},
+            ],
+        },
+        {"state": "on"},
+    ]
+    outdoor = {"entity": "sensor.outdoor"}
+    expected = [
+        {"condition": "state", **outdoor, "state_not": "0"},
+        {
+            "condition": "or",
+            "conditions": [
+                {"condition": "numeric_state", **outdoor, "above": 5},
+                *visibility[1]["conditions"][1:],
+            ],
+        },
+        {"condition": "state", **outdoor, "state": "on"},
+    ]
+    badge = {"type": "entity", **outdoor, "visibility": visibility}
+    assert write(badge, "native", "bubble").config["visibility"] == expected
+    assert write(badge, "native", "mushroom").config["conditions"] == expected
+    # The same for a card, for example if a small button becomes a second one
+    (card,) = cards_of(
+        convert(board(tile("sensor.outdoor", visibility=visibility)), "bubble")
+    )
+    assert card["visibility"] == expected
+    # Without an entity, there is nothing to add.
+    badge = {"type": "button", "visibility": visibility}
+    assert write(badge, "native", "bubble").config["visibility"] == visibility
+
+
+@pytest.mark.parametrize(
+    ("entity_id", "state", "active"),
+    [
+        ("switch.pump", "on", True),
+        ("switch.pump", "off", False),
+        ("switch.pump", "unavailable", False),
+        ("sensor.outdoor", "12.3", True),
+        ("sensor.outdoor", "unknown", False),
+        ("cover.blind", "open", True),
+        ("cover.blind", "closed", False),
+        ("lock.door", "locked", False),
+        ("scene.evening", "unknown", True),
+        ("scene.evening", "unavailable", False),
+    ],
+)
+async def test_colors(
+    hass: HomeAssistant, entity_id: str, state: str, active: bool
+) -> None:
+    """Test that a template card is gray at the same time as a tile."""
+    hass.states.async_set(entity_id, state)
+    domain = entity_id.partition(".")[0]
+    for color, expected in ((None, "blue"), ("red", "red"), ("#ff8800", "#ff8800")):
+        template = color_template(color, domain)
+        result = Template(template, hass).async_render(
+            {"entity": entity_id}, parse_result=False
+        )
+        assert result == (expected if active else "")
+        assert plain_color(template) == color
+
+
+def test_other_colors() -> None:
+    """Test colors which stay as they are."""
+    own = "{{ 'red' if is_state('sun.sun', 'above_horizon') }}"
+    for color in ("blue", own):
+        assert color_template(color, "light") == color
+        assert plain_color(color) == color

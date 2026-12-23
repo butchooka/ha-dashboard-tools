@@ -209,7 +209,8 @@ def _card_rule(name: str, family: str | None, data: Mapping[str, Any]) -> CardRu
     options = {
         key: value
         for key, value in data.items()
-        if key not in ("functions", "keys", "lost", "write")
+        # Only the script which looks for new releases needs the latest one.
+        if key not in ("functions", "keys", "latest", "lost", "write")
     }
     return CardRule(
         type=name.partition("#")[0],

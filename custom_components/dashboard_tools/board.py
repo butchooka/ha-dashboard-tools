@@ -1,11 +1,13 @@
 """Build the views with which the user compares, decides, and reads the report."""
 
 from collections.abc import Mapping, Sequence
+from typing import Any
 
 from .const import Group
 from .convert import Result
 from .decisions import Decision, Option
 from .findings import CLEANUP, Finding
+from .neutral import as_list, with_entity
 from .report import (
     conversion_notes,
     coverage,
@@ -129,8 +131,6 @@ def _section(
     """Return the section for a question, with the cards of all options."""
     places = places_text(decision.places, texts)
     where = texts.option("board", "places", places=places)
-    # Two columns of the view have 24 parts.
-    columns = 24 // len(decision.options)
     cards = [
         _heading(f"{number}. {question_title(decision, texts)}"),
         _text(f"{question_reason(decision, texts)}\n\n{where}"),
@@ -142,8 +142,10 @@ def _section(
         cards.append(_text(" · ".join(titles)))
     else:
         cards.extend(
-            _option(letter, option, decision, texts, columns)
-            for letter, option in options
+            _option(letter, option, samples, decision, texts)
+            for (letter, option), samples in zip(
+                options, _samples(decision.options), strict=True
+            )
         )
     if entity:
         cards.append(
@@ -158,21 +160,68 @@ def _section(
     return {"type": "grid", "column_span": 2, "cards": cards}
 
 
+def _samples(options: Sequence[Option]) -> list[list[Config]]:
+    """Return the cards of all options, without the conditions they have in common.
+
+    Otherwise, there would be nothing to compare while the card is hidden.
+    """
+    samples = [
+        [card for card in option.cards if card.get("card_type") != "pop-up"]
+        for option in options
+    ]
+    conditions = [_conditions(card) for cards in samples for card in cards]
+    shared = [
+        condition
+        for condition in (conditions[0] if conditions else ())
+        if all(condition in others for others in conditions)
+    ]
+    return [[_without(card, shared) for card in cards] for cards in samples]
+
+
+def _conditions(card: Config) -> list[Any]:
+    """Return when a card is visible."""
+    return with_entity(card.get("visibility"), str(card.get("entity") or ""))
+
+
+def _without(card: Config, conditions: list[Any]) -> Config:
+    """Return a card without some of its conditions."""
+    result = {key: value for key, value in card.items() if key != "visibility"}
+    if left := [item for item in _conditions(card) if item not in conditions]:
+        result["visibility"] = left
+    return result
+
+
+def _can_hide(card: Config) -> bool:
+    """Return True if there can be nothing at the place of a card."""
+    if (
+        "visibility" in card
+        or card.get("type") == "conditional"
+        or card.get("show_empty") is False
+    ):
+        return True
+    inner = card.get("cards")
+    return bool(inner) and all(_can_hide(item) for item in as_list(inner))
+
+
 def _option(
-    letter: str, option: Option, decision: Decision, texts: Texts, columns: int
+    letter: str,
+    option: Option,
+    cards: list[Config],
+    decision: Decision,
+    texts: Texts,
 ) -> Config:
     """Return an option with its real cards."""
     title = _title(letter, option, decision, texts)
-    cards = [card for card in option.cards if card.get("card_type") != "pop-up"]
     return {
         "type": "vertical-stack",
         "cards": [
             _heading(title, small=True),
             # The cards come first, so the ones of all options are side by side.
             *cards[:_MAX_CARDS],
-            *(_text(note) for note in _notes(option, decision, texts, len(cards))),
+            *(_text(note) for note in _notes(option, cards, decision, texts)),
         ],
-        "grid_options": {"columns": columns},
+        # Two columns of the view have 24 parts.
+        "grid_options": {"columns": 24 // len(decision.options)},
     }
 
 
@@ -184,7 +233,9 @@ def _title(letter: str, option: Option, decision: Decision, texts: Texts) -> str
     return title
 
 
-def _notes(option: Option, decision: Decision, texts: Texts, cards: int) -> list[str]:
+def _notes(
+    option: Option, cards: list[Config], decision: Decision, texts: Texts
+) -> list[str]:
     """Return what the user cannot see in the cards."""
     notes = []
     if not cards and decision.kind == "badges":
@@ -194,8 +245,11 @@ def _notes(option: Option, decision: Decision, texts: Texts, cards: int) -> list
     elif not cards:
         key = "whole_view" if decision.kind == "masonry" else "nothing_left"
         notes.append(texts.option("board", key))
-    elif cards > _MAX_CARDS:
-        notes.append(texts.option("board", "more_cards", count=str(cards - _MAX_CARDS)))
+    elif len(cards) > _MAX_CARDS:
+        count = str(len(cards) - _MAX_CARDS)
+        notes.append(texts.option("board", "more_cards", count=count))
+    if cards and all(_can_hide(card) for card in cards):
+        notes.append(texts.option("board", "can_hide"))
     if any(card.get("card_type") == "pop-up" for card in option.cards):
         notes.append(texts.option("board", "popup"))
     if option.views:

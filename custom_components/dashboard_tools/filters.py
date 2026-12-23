@@ -1,7 +1,13 @@
-"""Find out which entities the filter of an auto-entities card selects."""
+"""Find out which entities the filter of an auto-entities card selects.
 
-from collections.abc import Mapping
+The card is written in JavaScript. Whoever suggests to delete a rule has to get the same
+result in all cases, so this module does everything in the same way as the card.
+"""
+
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+import math
+import operator
 import re
 from typing import Any
 
@@ -19,8 +25,59 @@ MOVING = {
     "state",
     "state_translated",
 }
-_COMPARISON = re.compile(r"^(<=|>=|==|!=|<|>|=|!)\s*(-?[\d.]+)")
-_AGO = re.compile(r"\s*([mhd])\s+ago\s*$", re.IGNORECASE)
+# These attributes never change while Home Assistant is running, or very rarely.
+_FIXED_ATTRIBUTES = {
+    "attribution",
+    "code_format",
+    "device_class",
+    "editable",
+    "effect_list",
+    "entity_id",
+    "event_types",
+    "fan_modes",
+    "friendly_name",
+    "hvac_modes",
+    "icon",
+    "max",
+    "max_color_temp_kelvin",
+    "max_temp",
+    "min",
+    "min_color_temp_kelvin",
+    "min_temp",
+    "mode",
+    "options",
+    "pattern",
+    "preset_modes",
+    "sound_mode_list",
+    "source_list",
+    "state_class",
+    "step",
+    "supported_color_modes",
+    "supported_features",
+    "swing_modes",
+    "target_temp_step",
+    "unit_of_measurement",
+}
+_NUMBER = re.compile(r"\s*([+-]?(?:Infinity|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?))")
+_AGO = re.compile(r"([mhd])\s+ago\s*$", re.IGNORECASE)
+_MINUTES = {"h": 60, "d": 24 * 60}
+_OPERATORS: dict[str, Callable[[Any, Any], bool]] = {
+    "<=": operator.le,
+    ">=": operator.ge,
+    "==": operator.eq,
+    "!=": operator.ne,
+    "<": operator.lt,
+    ">": operator.gt,
+    "=": operator.eq,
+    "!": operator.ne,
+}
+
+
+class _Missing:
+    """A value which does not exist, unlike an empty one."""
+
+
+_MISSING = _Missing()
 
 
 class UnsupportedError(Exception):
@@ -44,7 +101,7 @@ class Selection:
 
 def base_name(key: str) -> str:
     """Return the name of a condition. It can be used twice: "state 1", "state 2"."""
-    return key.partition(" ")[0]
+    return key.strip().partition(" ")[0]
 
 
 def rules_of(config: Config, part: str) -> list[Config]:
@@ -61,6 +118,18 @@ def conditions(rule: Config) -> dict[str, Any]:
     }
 
 
+def filters_of(config: Config, part: str) -> list[Config]:
+    """Return the rules which look for entities.
+
+    An include rule with a type is a row for the card, such as a line between two others.
+    """
+    return [
+        rule
+        for rule in rules_of(config, part)
+        if conditions(rule) and not (part == "include" and "type" in rule)
+    ]
+
+
 def evaluate(config: Config, snapshot: Snapshot) -> Selection:
     """Return the entities of a card. Raise UnsupportedError if nobody can know."""
     result = Selection()
@@ -72,9 +141,10 @@ def evaluate(config: Config, snapshot: Snapshot) -> Selection:
         for item in as_list(config.get("entities"))
         if not isinstance(item, dict) or "entity" in item
     ]
-    includes = [rule for rule in rules_of(config, "include") if conditions(rule)]
-    excludes = [rule for rule in rules_of(config, "exclude") if conditions(rule)]
-    entities = list(snapshot.entities.values())
+    includes = filters_of(config, "include")
+    excludes = filters_of(config, "exclude")
+    # A card never shows disabled entities.
+    entities = [entity for entity in snapshot.entities.values() if entity.has_state]
 
     def select(rule: Config, *, moving: bool) -> list[str]:
         return [
@@ -115,14 +185,18 @@ def is_moving(rule: Config) -> bool:
             return True
         if name == "not" and isinstance(value, dict) and is_moving(value):
             return True
-        if name == "attributes" and any(_compares(item) for item in value.values()):
+        if (
+            name == "attributes"
+            and isinstance(value, dict)
+            and not all(map(_is_fixed, value))
+        ):
             return True
     return False
 
 
-def _compares(pattern: Any) -> bool:
-    """Return True for a comparison with a number."""
-    return isinstance(pattern, str) and _COMPARISON.match(pattern) is not None
+def _is_fixed(attribute: str) -> bool:
+    """Return True if an attribute does not change."""
+    return base_name(attribute).partition(":")[0] in _FIXED_ATTRIBUTES
 
 
 def matches(
@@ -157,13 +231,13 @@ def _condition(
         return not matches(entity, value, snapshot, moving=moving)
     if name == "attributes":
         return all(
-            (not moving and _compares(pattern))
+            (not moving and not _is_fixed(key))
             or match(pattern, _attribute(entity, base_name(key)))
             for key, pattern in value.items()
         )
     if name == "state":
         return _state(entity, value, snapshot)
-    if name in ("last_changed", "last_updated"):
+    if name == "last_changed":
         return _elapsed(entity, value, snapshot)
     if name in ("group", "group_expanded"):
         members = snapshot.attributes(str(value)).get("entity_id") or ()
@@ -184,26 +258,32 @@ def _properties(entity: Entity, name: str, snapshot: Snapshot) -> list[Any] | No
         case "entity_id":
             return [entity.entity_id]
         case "name":
-            return [entity.name]
+            return [entity.attributes.get("friendly_name", _MISSING)]
         case "area":
             return [area.area_id, area.name] if area else []
         case "floor":
-            return [entity.floor, snapshot.floors.get(entity.floor or "")]
+            floor = entity.floor
+            return [floor, snapshot.floors.get(floor)] if floor else []
         case "device":
-            return [device.device_id, device.name] if device else []
+            if device is None:
+                return []
+            changed = device.name if device.name != device.own_name else None
+            return [device.device_id, device.own_name, changed]
         case "device_manufacturer":
             return [device.manufacturer] if device else []
         case "device_model":
             return [device.model] if device else []
         case "integration":
-            return [entity.integration]
+            if not entity.registered:
+                return []
+            return [entity.integration, entity.config_entry]
         case "label":
             names = [snapshot.labels.get(label) for label in entity.labels]
             return [*entity.labels, *names]
         case "entity_category":
-            return [entity.category]
+            return [entity.category] if entity.registered else []
         case "hidden_by":
-            return [entity.hidden_by]
+            return [entity.hidden_by] if entity.registered else []
     return None
 
 
@@ -212,82 +292,119 @@ def _attribute(entity: Entity, name: str) -> Any:
     value: Any = entity.attributes
     for part in name.split(":"):
         if isinstance(value, Mapping):
-            value = value.get(part)
+            value = value.get(part, _MISSING)
         elif isinstance(value, list | tuple) and part.isdigit():
-            value = value[int(part)] if int(part) < len(value) else None
+            value = value[int(part)] if int(part) < len(value) else _MISSING
         else:
-            return None
+            return _MISSING
     return value
 
 
-def _state(entity: Entity, value: Any, snapshot: Snapshot) -> bool:
+def _state(
+    entity: Entity, value: Any, snapshot: Snapshot, *, ignore_case: bool = False
+) -> bool:
     """Evaluate a condition for the state, which can contain several ones."""
     if isinstance(value, list):
         return all(_state(entity, item, snapshot) for item in value)
     if not isinstance(value, dict):
-        return match(value, entity.state)
-    if "and" in value:
-        return all(_state(entity, item, snapshot) for item in value["and"])
-    if "or" in value:
-        return any(_state(entity, item, snapshot) for item in value["or"])
-    if "not" in value:
-        return not _state(entity, value["not"], snapshot)
+        return match(value, entity.state, ignore_case=ignore_case)
+    ignore_case = ignore_case or value.get("ignore_case") is True
+
+    def check(item: Any) -> bool:
+        return _state(entity, item, snapshot, ignore_case=ignore_case)
+
+    if isinstance(value.get("and"), list):
+        return all(map(check, value["and"]))
+    if isinstance(value.get("or"), list):
+        return any(map(check, value["or"]))
+    if value.get("not") is not None:
+        return not check(value["not"])
     target = value.get("value")
     if "entity_id" in value:
-        other = snapshot.entities.get(value["entity_id"])
+        other = snapshot.entities.get(str(value["entity_id"]))
         target = other.state if other else None
-    if value.get("operator"):
-        return match(f"{value['operator']} {target}", entity.state)
-    if value.get("ignore_case"):
-        return match(str(target).lower(), entity.state.lower())
-    return match(target, entity.state)
+    elif "operator" not in value:
+        return "value" in value and match(target, entity.state, ignore_case=ignore_case)
+    return _compare(
+        entity.state, value.get("operator") or "==", target, ignore_case=ignore_case
+    )
+
+
+def _compare(state: str, sign: str, target: Any, *, ignore_case: bool) -> bool:
+    """Compare two numbers, or two texts if one of them is no number."""
+    if target is None or sign not in _OPERATORS:
+        return False
+    texts = state.strip(), str(target).strip()
+    numbers = _number(texts[0]), _number(texts[1])
+    if not any(map(math.isnan, numbers)):
+        return _OPERATORS[sign](*numbers)
+    if ignore_case:
+        texts = texts[0].lower(), texts[1].lower()
+    return _OPERATORS[sign](*texts)
 
 
 def _elapsed(entity: Entity, pattern: Any, snapshot: Snapshot) -> bool:
     """Compare the time since the last change with a number of minutes."""
     if entity.last_changed is None or snapshot.now is None:
         raise UnsupportedError("last_changed")
-    minutes = (snapshot.now - entity.last_changed).total_seconds() / 60
+    elapsed = (snapshot.now - entity.last_changed).total_seconds() / 60
     text = str(pattern)
     if found := _AGO.search(text):
-        minutes /= {"m": 1, "h": 60, "d": 1440}[found[1].lower()]
+        elapsed /= _MINUTES.get(found[1], 1)
         text = text[: found.start()]
-    return match(text, minutes)
+    return _matches_number(text, elapsed)
 
 
-def match(pattern: Any, value: Any) -> bool:
-    """Compare a value with a pattern in the same way as the card does."""
-    if (value is None and pattern is not None) or isinstance(pattern, list | dict):
-        # The card does not look into lists.
+def match(pattern: Any, value: Any, *, ignore_case: bool = False) -> bool:
+    """Compare a value with a pattern."""
+    if value is _MISSING:
         return False
     if not isinstance(pattern, str):
-        return bool(pattern == value)
-    if pattern.startswith("$$"):
-        raise UnsupportedError("$$")
-    if len(pattern) > 1 and pattern.startswith("/") and pattern.endswith("/"):
+        return _is_same(pattern, value)
+    if pattern.startswith("$$") or _AGO.search(pattern):
+        raise UnsupportedError(pattern)
+    if (pattern.startswith("/") and pattern.endswith("/")) or "*" in pattern:
+        # The card cuts off the first and the last character, whatever they are.
+        text = (
+            pattern[1:-1]
+            if pattern.startswith("/")
+            else f"^{pattern.replace('*', '.*')}$"
+        )
         try:
-            return re.search(pattern[1:-1], str(value)) is not None
+            expression = re.compile(text, re.IGNORECASE if ignore_case else 0)
         except re.error as err:
             raise UnsupportedError(pattern) from err
-    if "*" in pattern:
-        # The card treats everything else like a regular expression, too.
-        try:
-            return re.fullmatch(pattern.replace("*", ".*"), str(value)) is not None
-        except re.error as err:
-            raise UnsupportedError(pattern) from err
-    if found := _COMPARISON.match(pattern):
-        try:
-            number, limit = float(value), float(found[2])
-        except TypeError, ValueError:
-            return pattern == value
-        return {
-            "<=": number <= limit,
-            ">=": number >= limit,
-            "<": number < limit,
-            ">": number > limit,
-            "!=": number != limit,
-            "!": number != limit,
-            "==": number == limit,
-            "=": number == limit,
-        }[found[1]]
-    return pattern == value
+        return isinstance(value, str) and expression.search(value) is not None
+    if _matches_number(pattern, value):
+        return True
+    if ignore_case and isinstance(value, str):
+        return pattern.lower() == value.lower()
+    return isinstance(value, str) and pattern == value
+
+
+def _is_same(first: Any, second: Any) -> bool:
+    """Compare two values without any conversion. A list is never the same."""
+    if isinstance(first, bool) or isinstance(second, bool):
+        return first is second
+    if isinstance(first, int | float) and isinstance(second, int | float):
+        return first == second
+    return first is None and second is None
+
+
+def _matches_number(pattern: str, value: Any) -> bool:
+    """Evaluate a comparison such as "> 5"."""
+    for sign, compare in _OPERATORS.items():
+        if pattern.startswith(sign):
+            # This is true for everything if one of them is no number, like "! on".
+            return compare(_number(value), _number(pattern[len(sign) :]))
+    return False
+
+
+def _number(value: Any) -> float:
+    """Return the number at the start of a text, as JavaScript does it."""
+    if isinstance(value, bool):
+        return math.nan
+    if isinstance(value, int | float):
+        return float(value)
+    found = _NUMBER.match(str(value))
+    return float(found[1]) if found else math.nan

@@ -63,13 +63,18 @@ Wird das neue Dashboard vor dem Abschluss von Hand geändert, überschreibt es d
 
 Kleine Korrekturen sind zusammen eine Frage. Alles andere lässt sich einzeln entscheiden.
 
+Bei Filtern gilt:
+
+- Kurze Listen werden zu Karten mit festen Entitäten. Filter nach Bereich, Etage, Label oder Gruppe bleiben, weil sie neue Geräte von selbst finden.
+- Regeln, die gerade nichts treffen, stehen nur im Bericht. Vielleicht sind sie für später gedacht.
+
 ### Wie Karten umgewandelt werden
 
 | Nativ | Mushroom | Bubble Card |
 | --- | --- | --- |
 | Kachel, Knopf und ähnliche Karten | Die Karte für die Domain, zum Beispiel Licht oder Rollladen | Knopf, Schieberegler, Rollladen, Klima, Mediaplayer oder Auswahl |
 | Überschrift | Titel | Trennlinie |
-| Badges | Template-Badge oder Chips | Leiste mit kleinen Knöpfen |
+| Badges | Template-Badge oder Chips | Leiste mit kleinen Knöpfen, in Ansichten ohne Abschnitte bleiben sie |
 | Bereich | Template-Karte | Knopf, mit Pop-up |
 | Entitäten, Glance | Bleibt oder wird zu einzelnen Karten | Bleibt oder wird zu einzelnen Karten |
 | Diagramme, Wetter, Landkarte, Spezialkarten | Bleiben unverändert | Bleiben unverändert |

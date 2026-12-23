@@ -2,8 +2,7 @@
 
 from collections.abc import Callable, Iterable, Mapping
 from copy import deepcopy
-from dataclasses import dataclass, field
-import re
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from homeassistant.util import slugify
@@ -17,10 +16,10 @@ from .neutral import (
     is_template,
     name_template,
     read,
-    state_template,
     sub_buttons,
     write,
 )
+from .rooms import room_values, sensor_of
 from .rules import CardRule, Config, Rules
 from .small import READ, WRITE, WRITE_VIEW_BADGE, read_view_badge
 from .snapshot import Entity, Snapshot
@@ -29,10 +28,6 @@ from .walk import Node, entity_ids, relink, view_title
 NATIVE, MUSHROOM, BUBBLE = "native", "mushroom", "bubble"
 BUBBLE_TYPE = "custom:bubble-card"
 
-# The template for a sensor of a room, see state_template
-_SENSOR = re.compile(
-    r"\{\{ states\('([\w.]+)', with_unit=True\)(?: \| replace\('\.', ','\))? \}\}"
-)
 # What a room shows, and the controls of its cards
 _ROOM_DOMAINS: dict[str, tuple[str, ...]] = {
     "light": ("light-brightness",),
@@ -130,7 +125,7 @@ class Converter:
             for key, value in view.items()
             if key not in ("badges", "cards", "sections")
         }
-        badges, bar = self._badges(view.get("badges"), node)
+        badges, bar = self._badges(view.get("badges"), node, "sections" in view)
         if "sections" in view:
             sections = [
                 self._section(section, node)
@@ -142,8 +137,8 @@ class Converter:
                 span = view.get("max_columns", 4)
                 sections.insert(0, {"type": "grid", "column_span": span, "cards": bar})
             result["sections"] = sections
-        if "cards" in view or (bar and "sections" not in view):
-            result["cards"] = [*bar, *self._cards(view.get("cards"), node)]
+        if "cards" in view:
+            result["cards"] = self._cards(view["cards"], node, together=True)
         for key in ("header", "footer"):
             part = view.get(key)
             if isinstance(part, dict) and isinstance(card := part.get("card"), dict):
@@ -164,11 +159,16 @@ class Converter:
         """Convert a section."""
         return {**section, "cards": self._cards(section.get("cards"), node)}
 
-    def _cards(self, cards: Any, node: Node) -> list[Config]:
-        """Convert a list of cards. One card can become several ones, or none."""
+    def _cards(self, cards: Any, node: Node, *, together: bool = False) -> list[Config]:
+        """Convert a list of cards. One card can become several ones, or none.
+
+        In a section they simply follow each other. In all other places, they would be
+        spread over several columns, so they have to be kept together.
+        """
         result: list[Config] = []
         for card in cards or ():
-            for new in self._card(card, node) if isinstance(card, dict) else [card]:
+            parts = self._card(card, node) if isinstance(card, dict) else [card]
+            for new in _stacked(parts) if together else parts:
                 if self._family == NATIVE and _continues(result, new):
                     result[-1] = {**result[-1], "badges": new["badges"]}
                 else:
@@ -197,7 +197,7 @@ class Converter:
         if rule.family == self._family or rule.kind == "empty":
             return self._keep(node, count=False)
         convert: dict[str, Callable[[Node, CardRule], list[Config]]] = {
-            "area": self._area,
+            "area": self._entity,
             "chips": self._chips,
             "entity": self._entity,
             "heading": self._heading,
@@ -228,7 +228,12 @@ class Converter:
         elif isinstance(content, dict):
             result[key] = self._single(content, node)
         elif isinstance(content, list):
-            result[key] = self._cards(content, node)
+            stack = node.type == "vertical-stack"
+            cards = result[key] = self._cards(content, node, together=not stack)
+            if stack and len(cards) == 1 < len(content) and "title" not in result:
+                # A heading and its small buttons are a single card now.
+                del result[key]
+                return [{**result, **cards[0]}]
         return [result]
 
     def _filter(self, node: Node, rule: CardRule) -> list[Config]:
@@ -269,10 +274,10 @@ class Converter:
         attributes = self._snapshot.attributes(str(node.config.get("entity")))
         item = read(node.config, rule, self._rules, attributes)
         self._drop_usual_icon(item)
-        if item.kind == "area":
-            return self._area(node, rule)
+        if item.kind == "area" or (item := self._room_button(item)).kind == "area":
+            return self._area(node, item)
         if item.kind == "template" or (
-            rule.family != MUSHROOM and is_template(node.config)
+            rule.family != MUSHROOM and _is_calculated(node.config, item)
         ):
             return self._template(node, self._nearest(item))
         self._remember(item, node)
@@ -494,7 +499,9 @@ class Converter:
                 config["subtitle_tap_action"] = config.pop("title_tap_action")
         return written
 
-    def _badges(self, badges: Any, node: Node) -> tuple[list[Any], list[Config]]:
+    def _badges(
+        self, badges: Any, node: Node, has_sections: bool
+    ) -> tuple[list[Any], list[Config]]:
         """Convert the badges of a view. Return new badges, and a card with them."""
         badges = list(badges or ())
         configs = [
@@ -516,7 +523,11 @@ class Converter:
         if not badges or all(family == self._family for family in families):
             return badges, []
         if self._family == BUBBLE:
-            return self._badge_bar(badges, items, node)
+            if has_sections:
+                return self._badge_bar(badges, items, node)
+            # Here, a card is only as wide as one of the columns.
+            self._count_kept("badge", len(badges))
+            return badges, []
         result = []
         for badge, item, family in zip(badges, items, families, strict=True):
             if family == self._family:
@@ -730,9 +741,22 @@ class Converter:
 
     # Rooms
 
-    def _area(self, node: Node, rule: CardRule) -> list[Config]:
+    def _room_button(self, item: Item) -> Item:
+        """Recognize a button which shows the values of a room."""
+        content = [str(part) for part in as_list(item.values.get("content"))]
+        sensors = [sensor_of(part) for part in content]
+        areas = {
+            entity.area if (entity := self._snapshot.entities.get(name or "")) else None
+            for name in sensors
+        }
+        if item.entity or len(areas) != 1 or not (area := areas.pop()):
+            return item
+        values = {key: item.values[key] for key in item.values if key != "content"}
+        values |= {"area": area, "text": SEPARATOR.join(content)}
+        return replace(item, kind="area", values=values)
+
+    def _area(self, node: Node, item: Item) -> list[Config]:
         """Ask how to show a room."""
-        item = read(node.config, rule, self._rules)
         item.dropped = [key for key in item.dropped if key not in _ROOM_KEYS]
         classes = self._room_classes(item, node.config)
         if self._family == NATIVE:
@@ -753,9 +777,12 @@ class Converter:
         path = self._path_of(item)
         view = self._view_for(path)
         key = slugify(str(title))
-        shown = classes or []
+        excluded = as_list(node.config.get("exclude_entities"))
+        shown, _ = room_values(
+            self._snapshot, str(item.values.get("area")), classes or [], excluded
+        )
         card = self._room_card(item, title, icon, path, shown)
-        lost = self._room_losses(node.config, shown)
+        lost = self._room_losses(node.config, classes or [])
         if classes is None:
             lost.append("template")
         options = [Option("card", [card], lost=lost)]
@@ -819,8 +846,7 @@ class Converter:
         text = item.values.get("text")
         result = []
         for part in str(text).split(SEPARATOR) if text else ():
-            found = _SENSOR.fullmatch(part)
-            attributes = self._snapshot.attributes(found[1]) if found else {}
+            attributes = self._snapshot.attributes(sensor_of(part) or "")
             if not (name := attributes.get("device_class")):
                 return None
             result.append(str(name))
@@ -831,7 +857,10 @@ class Converter:
         area_id = str(config.get("area"))
         area = self._snapshot.areas.get(area_id)
         lost = []
-        if len(self._room_sensors(area_id, classes)) < len(classes):
+        _, complete = room_values(
+            self._snapshot, area_id, classes, as_list(config.get("exclude_entities"))
+        )
+        if not complete:
             lost.append("values")
         if config.get("alert_classes"):
             lost.append("alerts")
@@ -865,9 +894,9 @@ class Converter:
         return None
 
     def _room_card(
-        self, item: Item, title: str, icon: str, path: str, classes: list[str]
+        self, item: Item, title: str, icon: str, path: str, shown: list[str]
     ) -> Config:
-        """Return a card for a room which leads somewhere."""
+        """Return a card for a room which leads somewhere, and shows some values."""
         tap = {"action": "navigate", "navigation_path": path} if path else None
         area = str(item.values.get("area", ""))
         if self._family == BUBBLE:
@@ -893,47 +922,11 @@ class Converter:
                 card["tap_action"] = tap
             if item.features:
                 card["features"] = item.features
-        sensors = self._room_sensors(area, classes)
-        if sensors and self._family == MUSHROOM:
-            card["secondary"] = SEPARATOR.join(
-                state_template(
-                    f"'{sensor}'",
-                    self._snapshot.attributes(sensor),
-                    self._snapshot.language,
-                )
-                for sensor in sensors
-            )
-        elif sensors:
-            card["sub_button"] = {
-                "main": [
-                    {
-                        "entity": sensor,
-                        "state_content": ["state"],
-                        "show_background": False,
-                    }
-                    for sensor in sensors
-                ]
-            }
+        if shown and self._family == MUSHROOM:
+            card["secondary"] = SEPARATOR.join(shown)
+        elif shown:
+            card["state_content"] = shown
         return {**card, **item.common}
-
-    def _room_sensors(self, area_id: str, classes: list[str]) -> list[str]:
-        """Return the sensors of a room. The native card calculates the others."""
-        area = self._snapshot.areas.get(area_id)
-        result = []
-        for name in classes:
-            sensor = None
-            if area and name in _ROOM_SENSORS:
-                sensor = area.temperature if name == "temperature" else area.humidity
-            found = [
-                entity.entity_id
-                for entity in self._snapshot.in_area(area_id)
-                if entity.domain == "sensor" and entity.device_class == name
-            ]
-            if sensor is None and len(found) == 1:
-                sensor = found[0]
-            if sensor:
-                result.append(sensor)
-        return result
 
     def _room_content(self, item: Item, view: Config | None) -> list[Config]:
         """Return the cards of a room: from its view, or for its entities."""
@@ -1009,6 +1002,23 @@ class Converter:
     def _add(self, notes: dict[str, list[Place]], key: str, node: Node) -> None:
         """Add a place to a note."""
         notes.setdefault(key, []).append(Place.of(node))
+
+
+def _stacked(cards: list[Config]) -> list[Config]:
+    """Keep several cards together. A pop-up takes no space."""
+    popups = [card for card in cards if card.get("card_type") == "pop-up"]
+    others = [card for card in cards if card not in popups]
+    if len(others) > 1:
+        others = [{"type": "vertical-stack", "cards": others}]
+    return [*others, *popups]
+
+
+def _is_calculated(config: Config, item: Item) -> bool:
+    """Return True if a card contains a template nobody else can evaluate."""
+    if not is_template(item.values.get("name")):
+        # It only consists of names, and all families know them.
+        config = {key: value for key, value in config.items() if key != "name"}
+    return is_template(config)
 
 
 def _merged(parts: Iterable[Written]) -> Written:

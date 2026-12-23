@@ -63,13 +63,18 @@ If you change the new dashboard by hand before you finish, it is not overwritten
 
 Small corrections are one question together. All others can be decided one by one.
 
+For filters:
+
+- Short lists become cards with fixed entities. Filters by area, floor, label, or group stay, because they find new devices on their own.
+- Rules which match nothing at the moment are only listed in the report. They may be meant for later.
+
 ### How cards are converted
 
 | Native | Mushroom | Bubble Card |
 | --- | --- | --- |
 | Tile, button, and similar cards | The card for the domain, for example Light or Cover | Button, slider, cover, climate, media player, or select |
 | Heading | Title | Separator |
-| Badges | Template badge or chips | Bar with small buttons |
+| Badges | Template badge or chips | Bar with small buttons, they stay in views without sections |
 | Area | Template card | Button, with a pop-up |
 | Entities, glance | Stays, or becomes single cards | Stays, or becomes single cards |
 | Charts, weather, map, special cards | Stay as they are | Stay as they are |

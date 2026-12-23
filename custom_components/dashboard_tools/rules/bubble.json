@@ -22,7 +22,10 @@
       "keys": ["attribute", "button_action", "card_layout", "card_type", "columns", "double_tap_action", "entity", "force_icon", "hide_target_temp_high", "hide_target_temp_low", "hold_action", "icon", "main_buttons_alignment", "main_buttons_full_width", "main_buttons_position", "max_temp", "min_temp", "modules", "name", "rows", "scrolling_effect", "show_attribute", "show_icon", "show_last_changed", "show_last_updated", "show_name", "show_state", "state_color", "state_content", "step", "styles", "sub_button", "tap_action"],
       "map": {
         "entity": "entity",
-        "name": "name",
+        "name": {
+          "key": "name",
+          "kind": "name"
+        },
         "icon": "icon",
         "tap": "button_action.tap_action",
         "hold": "button_action.hold_action",
@@ -96,7 +99,10 @@
       "keys": ["attribute", "button_action", "card_layout", "card_type", "close_service", "close_tilt_service", "columns", "double_tap_action", "entity", "force_icon", "hold_action", "icon", "icon_close", "icon_down", "icon_open", "icon_up", "main_buttons_alignment", "main_buttons_full_width", "main_buttons_position", "modules", "name", "open_service", "open_tilt_service", "rows", "scrolling_effect", "show_attribute", "show_icon", "show_last_changed", "show_last_updated", "show_name", "show_state", "state_content", "stop_service", "stop_tilt_service", "styles", "sub_button", "tap_action", "tilt_buttons"],
       "map": {
         "entity": "entity",
-        "name": "name",
+        "name": {
+          "key": "name",
+          "kind": "name"
+        },
         "icon": "icon_open",
         "tap": "button_action.tap_action",
         "hold": "button_action.hold_action",
@@ -164,7 +170,10 @@
       "keys": ["attribute", "button_action", "card_layout", "card_type", "columns", "cover_background", "double_tap_action", "entity", "force_icon", "hide", "hold_action", "icon", "main_buttons_alignment", "main_buttons_full_width", "main_buttons_position", "max_volume", "min_volume", "modules", "name", "rows", "scrolling_effect", "show_attribute", "show_icon", "show_last_changed", "show_last_updated", "show_name", "show_state", "state_content", "styles", "sub_button", "tap_action"],
       "map": {
         "entity": "entity",
-        "name": "name",
+        "name": {
+          "key": "name",
+          "kind": "name"
+        },
         "icon": "icon",
         "tap": "button_action.tap_action",
         "hold": "button_action.hold_action",
@@ -230,7 +239,10 @@
       "keys": ["attribute", "button_action", "card_layout", "card_type", "columns", "double_tap_action", "entity", "force_icon", "hold_action", "icon", "modules", "name", "rows", "scrolling_effect", "show_attribute", "show_icon", "show_last_changed", "show_last_updated", "show_name", "show_state", "state_content", "styles", "sub_button", "tap_action"],
       "map": {
         "entity": "entity",
-        "name": "name",
+        "name": {
+          "key": "name",
+          "kind": "name"
+        },
         "icon": "icon",
         "tap": "button_action.tap_action",
         "hold": "button_action.hold_action",
@@ -272,7 +284,10 @@
       "keys": ["allow_light_slider_to_0", "attribute", "button_action", "button_type", "card_layout", "card_type", "columns", "cover_slider_type", "double_tap_action", "entity", "force_icon", "hold_action", "hue_force_saturation", "hue_force_saturation_value", "icon", "invert_slider_value", "light_slider_type", "light_transition", "light_transition_time", "max_value", "min_value", "modules", "name", "read_only_slider", "relative_slide", "rows", "scrolling_effect", "show_attribute", "show_icon", "show_last_changed", "show_last_updated", "show_name", "show_state", "slider_fill_orientation", "slider_live_update", "slider_value_position", "state_content", "step", "styles", "sub_button", "tap_action", "tap_to_slide", "use_accent_color"],
       "map": {
         "entity": "entity",
-        "name": "name",
+        "name": {
+          "key": "name",
+          "kind": "name"
+        },
         "icon": "icon",
         "tap": "button_action.tap_action",
         "hold": "button_action.hold_action",

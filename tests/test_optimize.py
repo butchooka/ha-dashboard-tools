@@ -72,13 +72,13 @@ def test_recommendations() -> None:
     solar = [card["type"] for card in view(new, "Solar")["cards"]]
     assert solar == ["distribution", "distribution", "statistics-graph"]
     plugs = view(new, "Solar")["cards"][0]["entities"]
-    assert plugs[8:] == [f"sensor.plug_{n}_power" for n in range(9, 13)]
+    assert plugs[8:] == [f"sensor.plug_{n}_power" for n in range(9, 11)]
     first, second = view(new, "Floor plan")["cards"]
     assert "landscape" in first["visibility"][0]["media_query"]
     assert "portrait" in second["visibility"][0]["media_query"]
     # The corrections without a visible effect are also there.
     action = first["config"]["rules"][0]["tap_action"]
-    assert action["data"] == {"entity_id": "light.office_shelf"}
+    assert action["data"] == {"entity_id": "light.hall_left"}
     network, router = view(new, "Network")["cards"]
     assert network["filter"]["exclude"] == [{"state": "unavailable"}]
     assert "color_0" not in router
@@ -90,9 +90,13 @@ def test_recommendations() -> None:
     assert devices[0]["tap_action"]["navigation_path"].startswith(
         "/config/devices/device/"
     )
-    windows = view(new, "Garden")["cards"][1:6]
-    assert {card["type"] for card in windows} == {"tile"}
-    assert windows[0]["visibility"][0]["state"] == "on"
+    _, windows, sockets = view(new, "Garden")["cards"]
+    assert (windows["type"], windows["columns"]) == ("grid", 2)
+    assert [card["type"] for card in windows["cards"]] == ["tile"] * 4
+    assert windows["cards"][0]["visibility"][0]["state"] == "on"
+    assert [card["entity"] for card in sockets["cards"]] == [
+        f"switch.socket_{number}" for number in range(6)
+    ]
     # Fewer filters, and nothing disappears without a decision
     before = sum(node.type == FILTER for node in walk(source))
     after = sum(node.type == FILTER for node in walk(new))

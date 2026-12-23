@@ -138,6 +138,7 @@ async def async_snapshot(
                 device.name_by_user or device.name or "",
                 device.manufacturer,
                 device.model,
+                device.name,
             )
             for device in devices.devices
         },
@@ -160,16 +161,27 @@ async def async_snapshot(
             label.label_id: label.name for label in lr.async_get(hass).labels.values()
         },
     )
+
+    def details(entry: er.RegistryEntry | None) -> dict[str, Any]:
+        """Return what the registry knows about an entity."""
+        if entry is None:
+            return {"registered": False}
+        device = devices.async_get(entry.device_id) if entry.device_id else None
+        area_id = entry.area_id or (device.area_id if device else None)
+        area = areas.async_get_area(area_id) if area_id else None
+        return {
+            "area": area_id,
+            "floor": area.floor_id if area else None,
+            "device": entry.device_id,
+            "integration": entry.platform,
+            "labels": frozenset({*entry.labels, *(device.labels if device else ())}),
+            "category": entry.entity_category,
+            "hidden_by": entry.hidden_by,
+            "config_entry": entry.config_entry_id,
+        }
+
     for state in hass.states.async_all():
         entry = registry.async_get(state.entity_id)
-        device = (
-            devices.async_get(entry.device_id) if entry and entry.device_id else None
-        )
-        area_id = (entry.area_id if entry else None) or (
-            device.area_id if device else None
-        )
-        area = areas.async_get_area(area_id) if area_id else None
-        labels = {*(entry.labels if entry else ()), *(device.labels if device else ())}
         result.entities[state.entity_id] = Entity(
             state.entity_id,
             state.name,
@@ -177,30 +189,27 @@ async def async_snapshot(
             state.attributes,
             state.last_changed,
             icon=icons.icon(state.attributes, state.entity_id, entry),
-            area=area_id,
-            floor=area.floor_id if area else None,
-            device=entry.device_id if entry else None,
-            integration=entry.platform if entry else state.entity_id.partition(".")[0],
-            labels=frozenset(labels),
-            category=entry.entity_category if entry else None,
-            hidden_by=entry.hidden_by if entry else None,
+            **details(entry),
         )
         if state.entity_id.startswith("update."):
             found = _GITHUB.match(str(state.attributes.get("release_url") or ""))
             version = state.attributes.get("installed_version")
             if found and version:
                 result.versions[found[1].lower()] = str(version)
-    # Entities which are turned off have no state, but they exist.
+    # Disabled entities have no state, but they exist.
     for entry in registry.entities.values():
         if entry.entity_id not in result.entities:
+            name = entry.name or entry.original_name or entry.entity_id
             result.entities[entry.entity_id] = Entity(
                 entry.entity_id,
-                entry.name or entry.original_name or entry.entity_id,
+                name,
+                attributes={
+                    "friendly_name": name,
+                    "device_class": entry.device_class or entry.original_device_class,
+                },
                 icon=entry.icon or entry.original_icon,
-                device=entry.device_id,
-                integration=entry.platform,
-                category=entry.entity_category,
-                hidden_by="disabled" if entry.disabled_by else entry.hidden_by,
+                has_state=False,
+                **details(entry),
             )
     await _async_add_dashboards(hass, result)
     result.resources = await _async_resources(hass)
