@@ -61,7 +61,7 @@
         },
         "no_target": {
           "title": "Create an empty dashboard",
-          "description": "The result needs an empty dashboard, and an integration cannot create one:\n\n1. [Open dashboards](/config/lovelace/dashboards) in a new tab\n2. Select **Add dashboard** and **New dashboard from scratch**\n3. Enter a title, save it, and continue here",
+          "description": "{hint}The result needs an empty dashboard, and an integration cannot create one:\n\n1. [Open dashboards](/config/lovelace/dashboards) in a new tab\n2. Select **Add dashboard** and **New dashboard from scratch**\n3. Enter a title, save it, and continue here",
           "menu_options": {
             "target": "Continue",
             "result": "Back to the result"
@@ -392,6 +392,7 @@
         "report": "Report",
         "warning": "The cards here are real. Using them controls your devices.",
         "intro": "Choose A, B, or C for each question below. The other views of this dashboard change immediately. The recommendation is always selected first.",
+        "no_target": "**No empty dashboard found yet.** Dashboards with cards of your own are not offered, so that nothing is overwritten.",
         "no_decisions": "There is nothing to decide.",
         "finished": "The project is finished.",
         "open": "Open the new dashboard",

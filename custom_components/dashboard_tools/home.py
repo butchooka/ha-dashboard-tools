@@ -5,6 +5,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from copy import deepcopy
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 import re
 from typing import Any
@@ -95,8 +96,21 @@ async def async_list(hass: HomeAssistant) -> list[Dashboard]:
 
 
 def is_empty(config: Config) -> bool:
-    """Return True if a dashboard has no cards yet."""
-    return next(walk(config), None) is None
+    """Return True if a dashboard has no cards of the user yet.
+
+    Home Assistant puts a single heading into each new dashboard. Its text depends on
+    the language, so only its form is compared.
+    """
+    nodes = list(islice(walk(config), 2))
+    if not nodes:
+        return True
+    return (
+        len(nodes) == 1
+        and len(config["views"]) == 1
+        and nodes[0].path == ("views", 0, "sections", 0, "cards", 0)
+        and nodes[0].type == "heading"
+        and set(nodes[0].config) == {"type", "heading"}
+    )
 
 
 async def async_measure(

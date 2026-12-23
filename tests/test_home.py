@@ -123,6 +123,26 @@ async def test_dashboards_from_yaml(
     assert found["example-missing"].empty
 
 
+def test_is_empty() -> None:
+    """Test that only an untouched dashboard is empty."""
+    heading = {"type": "heading", "heading": "New section"}
+
+    def dashboard(*cards: dict[str, Any], **view: Any) -> dict[str, Any]:
+        section = {"type": "grid", "cards": list(cards)}
+        return {"views": [{"type": "sections", "sections": [section], **view}]}
+
+    assert home.is_empty({})
+    assert home.is_empty({"views": [{"title": "Home"}]})
+    assert home.is_empty(dashboard())
+    assert home.is_empty(dashboard(heading))
+    assert not home.is_empty(dashboard(heading, heading))
+    assert not home.is_empty(dashboard({**heading, "icon": "mdi:sofa"}))
+    assert not home.is_empty(dashboard({"type": "tile", "entity": "light.kitchen"}))
+    assert not home.is_empty(dashboard(heading, badges=["light.kitchen"]))
+    assert not home.is_empty({"views": dashboard(heading)["views"] * 2})
+    assert not home.is_empty({"views": [{"cards": [heading]}]})
+
+
 async def test_resources(
     hass: HomeAssistant, client: MockHAClientWebSocket, tmp_path: Path
 ) -> None:

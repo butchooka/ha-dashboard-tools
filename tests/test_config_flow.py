@@ -22,6 +22,10 @@ from .common import (
 )
 
 EMPTY_VIEW = {"views": [{"title": "Home"}]}
+# What Home Assistant saves for "New dashboard from scratch"
+NEW_HEADING = {"type": "heading", "heading": "Neuer Abschnitt"}
+NEW_SECTION = {"type": "grid", "cards": [NEW_HEADING]}
+NEW_DASHBOARD = {"views": [{"type": "sections", "sections": [NEW_SECTION]}]}
 
 
 async def test_first_setup(hass: HomeAssistant, client: MockHAClientWebSocket) -> None:
@@ -129,8 +133,13 @@ async def test_no_empty_dashboard(
     assistant = Assistant(hass, await setup_entry(hass))
     await assistant.start({"source": SOURCE, "goal": "check"}, "target")
     assert assistant.result["step_id"] == "no_target"
+    assert assistant.texts["hint"] == ""
     await assistant.submit("target")
     assert assistant.result["step_id"] == "no_target"
+    assert "No empty dashboard found yet" in assistant.texts["hint"]
+    # The hint only belongs to a repeated search.
+    await assistant.submit("result", "target")
+    assert assistant.texts["hint"] == ""
     await create_dashboard(client, "example-third", "Third")
     await assistant.submit("target")
     assert assistant.options("target") == [{"value": "example-third", "label": "Third"}]
@@ -138,6 +147,21 @@ async def test_no_empty_dashboard(
     await assistant.submit({"target": "example-third"})
     assert assistant.result["type"] is FlowResultType.CREATE_ENTRY
     assert assistant.result["title"] == "Example home: check"
+
+
+async def test_new_dashboard_from_scratch(
+    hass: HomeAssistant, client: MockHAClientWebSocket
+) -> None:
+    """Test that the heading of a new dashboard does not count as a card."""
+    await save_dashboard(client, TARGET, NEW_DASHBOARD)
+    assistant = Assistant(hass, await setup_entry(hass))
+    await assistant.start()
+    assert assistant.options("source") == [{"value": SOURCE, "label": "Example home"}]
+    await assistant.submit({"source": SOURCE, "goal": "check"}, "target")
+    await assistant.submit({"target": TARGET})
+    assert assistant.result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert len((await read_dashboard(hass, TARGET))["views"]) == 4
 
 
 async def test_target_is_used_in_the_meantime(

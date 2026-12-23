@@ -110,6 +110,7 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
         self._titles: dict[str, str] = {}
         self._texts: dict[str, str] = {}
         self._useful = False
+        self._searched = False
         self._work: asyncio.Task[Any] | None = None
 
     # Step 1: which dashboard, and what to do with it
@@ -249,6 +250,7 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Show what was found, before anything is written."""
+        self._searched = False
         options = ["target"] if self._useful else []
         if self._texts["details"]:
             options.append("details")
@@ -280,8 +282,16 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
             if item.editable and item.empty and item.path not in self._targets()
         }
         if not targets:
+            # Without a hint, the same step again looks as if nothing had happened.
+            hint = ""
+            if self._searched:
+                texts = await Texts.async_create(self.hass)
+                hint = f"{texts.option('board', 'no_target')}\n\n"
+            self._searched = True
             return self.async_show_menu(
-                step_id="no_target", menu_options=["target", "result"]
+                step_id="no_target",
+                menu_options=["target", "result"],
+                description_placeholders={"hint": hint},
             )
         # Somebody could have used the dashboard in the meantime.
         if user_input is not None and user_input[CONF_TARGET] in targets:

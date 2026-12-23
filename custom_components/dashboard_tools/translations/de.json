@@ -61,7 +61,7 @@
         },
         "no_target": {
           "title": "Leeres Dashboard anlegen",
-          "description": "Das Ergebnis braucht ein leeres Dashboard, und eine Integration kann keines anlegen:\n\n1. In einem neuen Tab [Dashboards öffnen](/config/lovelace/dashboards)\n2. **Dashboard hinzufügen** und **Neues Dashboard von Grund auf** wählen\n3. Einen Titel eingeben, speichern und hier weitermachen",
+          "description": "{hint}Das Ergebnis braucht ein leeres Dashboard, und eine Integration kann keines anlegen:\n\n1. In einem neuen Tab [Dashboards öffnen](/config/lovelace/dashboards)\n2. **Dashboard hinzufügen** und **Neues Dashboard von Grund auf** wählen\n3. Einen Titel eingeben, speichern und hier weitermachen",
           "menu_options": {
             "target": "Weiter",
             "result": "Zurück zum Ergebnis"
@@ -392,6 +392,7 @@
         "report": "Bericht",
         "warning": "Die Karten hier sind echt. Bedienen schaltet die Geräte.",
         "intro": "Bei jeder Frage unten A, B oder C wählen. Die anderen Ansichten dieses Dashboards ändern sich sofort. Vorausgewählt ist immer die Empfehlung.",
+        "no_target": "**Noch kein leeres Dashboard gefunden.** Dashboards mit eigenen Karten werden nicht angeboten, damit nichts überschrieben wird.",
         "no_decisions": "Es gibt nichts zu entscheiden.",
         "finished": "Das Projekt ist abgeschlossen.",
         "open": "Neues Dashboard öffnen",
