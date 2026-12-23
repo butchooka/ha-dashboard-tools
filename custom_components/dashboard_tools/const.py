@@ -9,6 +9,8 @@ LOGGER: Final = logging.getLogger(__package__)
 
 SUBENTRY_PROJECT: Final = "project"
 
+CONF_ADDRESS = "address"
+CONF_CODE = "code"
 CONF_GOAL: Final = "goal"
 CONF_SOURCE: Final = "source"
 CONF_TARGET: Final = "target"

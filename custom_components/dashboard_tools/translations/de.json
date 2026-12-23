@@ -38,11 +38,13 @@
           "description": "**{dashboard}**\n\n{summary}",
           "menu_options": {
             "target": "Neues Dashboard erstellen",
+            "yaml": "YAML zum Kopieren anzeigen",
             "details": "Einzelheiten ansehen",
             "user": "Andere Auswahl"
           },
           "menu_option_descriptions": {
-            "target": "Mit allen Empfehlungen, zum Vergleichen und Entscheiden"
+            "target": "Mit allen Empfehlungen, zum Vergleichen und Entscheiden",
+            "yaml": "Mit allen Empfehlungen, zum Einfügen in ein eigenes Dashboard"
           }
         },
         "details": {
@@ -64,7 +66,25 @@
           "description": "{hint}Das Ergebnis braucht ein leeres Dashboard, und eine Integration kann keines anlegen:\n\n1. In einem neuen Tab [Dashboards öffnen](/config/lovelace/dashboards)\n2. **Dashboard hinzufügen** und **Neues Dashboard von Grund auf** wählen\n3. Einen Titel eingeben, speichern und hier weitermachen",
           "menu_options": {
             "target": "Weiter",
+            "yaml": "YAML zum Kopieren anzeigen",
             "result": "Zurück zum Ergebnis"
+          }
+        },
+        "yaml": {
+          "title": "YAML zum Kopieren",
+          "description": "Enthält alle Empfehlungen, aber keine Entscheidungen und keinen Bericht. Zum Vergleichen der Möglichkeiten stattdessen **Neues Dashboard erstellen** wählen.",
+          "data": {
+            "address": "Adresse des neuen Dashboards"
+          },
+          "data_description": {
+            "address": "Der Teil nach dem ersten Schrägstrich, zum Beispiel `mein-dashboard`. Links zwischen den Ansichten enthalten diese Adresse."
+          }
+        },
+        "yaml_code": {
+          "title": "YAML zum Kopieren",
+          "description": "1. Den ganzen Text unten kopieren\n2. Das [neue Dashboard]({link}) in einem neuen Tab öffnen. Gibt es das noch nicht, vorher mit genau dieser Adresse anlegen\n3. **Bearbeiten**, dann im Menü **Raw-Konfigurationseditor** wählen\n4. Den Inhalt vollständig ersetzen und speichern",
+          "data": {
+            "code": "YAML"
           }
         },
         "reconfigure": {
@@ -90,6 +110,10 @@
       },
       "create_entry": {
         "default": "Das neue Dashboard ist fertig.\n\n[Entscheidungen öffnen]({decisions})\n\n[Bericht öffnen]({report})"
+      },
+      "error": {
+        "invalid_address": "Nur die Adresse eingeben: Kleinbuchstaben ohne Umlaute, Ziffern und Bindestriche.",
+        "original_address": "Das ist die Adresse des Originals. Bitte ein anderes Dashboard nehmen."
       },
       "abort": {
         "not_loaded": "Die Integration ist noch nicht geladen. Später noch einmal versuchen.",

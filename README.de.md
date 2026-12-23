@@ -21,7 +21,7 @@ Die Dashboard-Werkzeuge prüfen Dashboards auf Fehler, Last und veraltete Einste
 ## Voraussetzungen
 
 - Home Assistant 2026.12 oder neuer
-- Ein leeres Dashboard für das Ergebnis, weil eine Integration keines anlegen kann
+- Ein neues Dashboard für das Ergebnis, weil eine Integration keines anlegen kann
 - Zum Umwandeln: [Mushroom](https://github.com/piitaya/lovelace-mushroom) 5 oder [Bubble Card](https://github.com/Clooos/Bubble-Card) 3.2 oder neuer. Fehlen die Karten, zeigt der Assistent den Link zum Marketplace.
 
 <!-- ha-marketplace:exclude-start -->
@@ -39,7 +39,7 @@ Die Dashboard-Werkzeuge prüfen Dashboards auf Fehler, Last und veraltete Einste
 
 [![Home Assistant öffnen und die Einrichtung starten.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dashboard_tools)
 
-1. **Einstellungen** > **Dashboards** > **Dashboard hinzufügen** öffnen und ein **Neues Dashboard von Grund auf** anlegen. Es bleibt leer.
+1. **Einstellungen** > **Dashboards** > **Dashboard hinzufügen** öffnen und ein **Neues Dashboard von Grund auf** anlegen. Keine Karten hinzufügen, die Überschrift von Home Assistant stört nicht.
 2. **Einstellungen** > **Geräte & Dienste** > **Integration hinzufügen** öffnen und **Dashboard-Werkzeuge** wählen. Das erste Projekt beginnt direkt danach. Für alle weiteren die Integration öffnen und **Dashboard prüfen oder umwandeln** wählen.
 3. Dashboard und Ziel wählen. Eine Prüfung zählt zusätzlich 30 Sekunden lang Zustandsänderungen, um die Last zu messen.
 4. Das Ergebnis ansehen und **Neues Dashboard erstellen** wählen.
@@ -51,6 +51,15 @@ Die Dashboard-Werkzeuge prüfen Dashboards auf Fehler, Last und veraltete Einste
 Die Karten unter **Entscheidungen** sind echt, Bedienen schaltet also die eigenen Geräte.
 
 Wird das neue Dashboard vor dem Abschluss von Hand geändert, überschreibt es die Integration nicht mehr. Mit dem aktuellen Stand des Originals neu beginnen: beim Projekt das Zahnrad und dann **Neu berechnen** wählen.
+
+### YAML zum Kopieren
+
+Statt **Neues Dashboard erstellen** lässt sich beim Ergebnis auch **YAML zum Kopieren anzeigen** wählen:
+
+1. Die Adresse des neuen Dashboards eingeben, zum Beispiel `mein-dashboard`. Links zwischen den Ansichten enthalten sie.
+2. Den angezeigten Text kopieren und im neuen Dashboard unter **Bearbeiten** > **Raw-Konfigurationseditor** einfügen.
+
+Das YAML enthält alle Empfehlungen, aber keine Entscheidungen und keinen Bericht. Die Integration schreibt dabei nichts und legt kein Projekt an.
 
 ### Was geprüft wird
 

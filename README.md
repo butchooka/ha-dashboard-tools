@@ -21,7 +21,7 @@ Dashboard Tools checks your dashboards for errors, load, and outdated settings, 
 ## Requirements
 
 - Home Assistant 2026.12 or newer
-- An empty dashboard for the result, because an integration cannot create one
+- A new dashboard for the result, because an integration cannot create one
 - For conversions: [Mushroom](https://github.com/piitaya/lovelace-mushroom) 5 or [Bubble Card](https://github.com/Clooos/Bubble-Card) 3.2 or newer. The assistant shows the link to the Marketplace if the cards are missing.
 
 <!-- ha-marketplace:exclude-start -->
@@ -39,7 +39,7 @@ Dashboard Tools checks your dashboards for errors, load, and outdated settings, 
 
 [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dashboard_tools)
 
-1. Go to **Settings** > **Dashboards** > **Add dashboard**, and create a **New dashboard from scratch**. It stays empty.
+1. Go to **Settings** > **Dashboards** > **Add dashboard**, and create a **New dashboard from scratch**. Do not add cards, the heading from Home Assistant does no harm.
 2. Go to **Settings** > **Devices & services** > **Add integration**, and select **Dashboard Tools**. The first project starts right after that. For all others, open the integration and select **Check or convert a dashboard**.
 3. Select the dashboard and the goal. A check also counts changes of states for 30 seconds, to measure the load.
 4. Look at the result, and select **Create a new dashboard**.
@@ -51,6 +51,15 @@ Dashboard Tools checks your dashboards for errors, load, and outdated settings, 
 The cards in **Decisions** are real, so using them controls your devices.
 
 If you change the new dashboard by hand before you finish, it is not overwritten any more. To start again with the current state of the original, select the gear icon of the project and **Calculate again**.
+
+### YAML to copy
+
+Instead of **Create a new dashboard**, you can also select **Show YAML to copy** at the result:
+
+1. Enter the address of the new dashboard, for example `my-dashboard`. Links between the views contain it.
+2. Copy the text, and paste it into the new dashboard in **Edit** > **Raw configuration editor**.
+
+The YAML contains all recommendations, but neither decisions nor the report. The integration writes nothing and creates no project.
 
 ### What is checked
 

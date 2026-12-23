@@ -38,11 +38,13 @@
           "description": "**{dashboard}**\n\n{summary}",
           "menu_options": {
             "target": "Create a new dashboard",
+            "yaml": "Show YAML to copy",
             "details": "Show details",
             "user": "Other selection"
           },
           "menu_option_descriptions": {
-            "target": "With all recommendations, to compare and decide"
+            "target": "With all recommendations, to compare and decide",
+            "yaml": "With all recommendations, to paste into a dashboard of your own"
           }
         },
         "details": {
@@ -64,7 +66,25 @@
           "description": "{hint}The result needs an empty dashboard, and an integration cannot create one:\n\n1. [Open dashboards](/config/lovelace/dashboards) in a new tab\n2. Select **Add dashboard** and **New dashboard from scratch**\n3. Enter a title, save it, and continue here",
           "menu_options": {
             "target": "Continue",
+            "yaml": "Show YAML to copy",
             "result": "Back to the result"
+          }
+        },
+        "yaml": {
+          "title": "YAML to copy",
+          "description": "Contains all recommendations, but neither decisions nor the report. To compare the options, select **Create a new dashboard** instead.",
+          "data": {
+            "address": "Address of the new dashboard"
+          },
+          "data_description": {
+            "address": "The part after the first slash, for example `my-dashboard`. Links between the views contain this address."
+          }
+        },
+        "yaml_code": {
+          "title": "YAML to copy",
+          "description": "1. Copy the whole text below\n2. Open the [new dashboard]({link}) in a new tab. If it does not exist yet, create it with exactly this address first\n3. Select **Edit**, and then **Raw configuration editor** in the menu\n4. Replace the whole content, and save it",
+          "data": {
+            "code": "YAML"
           }
         },
         "reconfigure": {
@@ -90,6 +110,10 @@
       },
       "create_entry": {
         "default": "The new dashboard is ready.\n\n[Open the decisions]({decisions})\n\n[Open the report]({report})"
+      },
+      "error": {
+        "invalid_address": "Enter only the address: lowercase letters, digits, and hyphens.",
+        "original_address": "This is the address of the original. Use another dashboard."
       },
       "abort": {
         "not_loaded": "The integration is not loaded yet. Try again later.",

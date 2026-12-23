@@ -1,5 +1,7 @@
 """Test the assistant."""
 
+import json
+from typing import Any
 from unittest.mock import patch
 
 from pytest_homeassistant.typing import MockHAClientWebSocket
@@ -8,6 +10,7 @@ from custom_components.dashboard_tools.const import DOMAIN
 from homeassistant.config_entries import SOURCE_USER, FlowType
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
 
 from .common import (
     HOME,
@@ -100,7 +103,7 @@ async def test_installed_by_version(
     assert assistant.result["step_id"] == "result"
     assert "| Views | 2 |" in assistant.texts["summary"]
     assert "| Entities in the new dashboard | 10 / 10 |" in assistant.texts["summary"]
-    assert assistant.result["menu_options"] == ["target", "details", "user"]
+    assert assistant.result["menu_options"] == ["target", "yaml", "details", "user"]
     await assistant.submit("details")
     assert "**Area card** – Home > area" in assistant.texts["details"]
     await assistant.submit("result", "target")
@@ -162,6 +165,60 @@ async def test_new_dashboard_from_scratch(
     assert assistant.result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert len((await read_dashboard(hass, TARGET))["views"]) == 4
+
+
+async def test_yaml(hass: HomeAssistant, client: MockHAClientWebSocket) -> None:
+    """Test the code to copy, for which nothing is written."""
+    await add_resource(client, "/local/community/Bubble-Card/bubble-card.js")
+    entry = await setup_entry(hass)
+    assistant = Assistant(hass, entry)
+    await assistant.start({"source": SOURCE, "goal": "bubble"}, "yaml")
+    assert _suggested(assistant, "address") == TARGET
+    for address, error in (
+        ("My home", "invalid_address"),
+        ("", "invalid_address"),
+        (f"/{SOURCE}/kitchen", "original_address"),
+    ):
+        await assistant.submit({"address": address})
+        assert assistant.result["errors"] == {"address": error}
+        assert _suggested(assistant, "address") == address
+    # A link to a view is fine, and the dashboard does not have to exist.
+    await assistant.submit({"address": "https://example.com/my-home/0?edit=1"})
+    assert assistant.result["step_id"] == "yaml_code"
+    assert assistant.texts["link"] == "/my-home"
+    config = _suggested(assistant, "code")
+    assert [view["title"] for view in config["views"]] == ["Home", "Kitchen"]
+    assert f"/{SOURCE}" not in str(config)
+    assert "custom:bubble-card" in str(config)
+    # The dialog has to be able to send it.
+    json.dumps(config)
+    await assistant.submit({"code": config})
+    assert assistant.result["step_id"] == "result"
+    assert not entry.subentries
+    assert await read_dashboard(hass, SOURCE) == HOME
+
+
+async def test_yaml_without_empty_dashboard(
+    hass: HomeAssistant, client: MockHAClientWebSocket
+) -> None:
+    """Test that the code is also available if there is nothing to write to."""
+    await save_dashboard(client, TARGET, HOME)
+    assistant = Assistant(hass, await setup_entry(hass))
+    await assistant.start({"source": SOURCE, "goal": "check"}, "target", "yaml")
+    assert _suggested(assistant, "address") == ""
+    # The original could disappear while the dialog is open.
+    with patch(
+        "custom_components.dashboard_tools.config_flow.async_analyze",
+        side_effect=HomeAssistantError("gone"),
+    ):
+        await assistant.submit({"address": "my-home"})
+    assert assistant.result["reason"] == "failed"
+
+
+def _suggested(assistant: Assistant, field: str) -> Any:
+    """Return what is already in a field."""
+    keys = {str(key): key for key in assistant.result["data_schema"].schema}
+    return keys[field].description["suggested_value"]
 
 
 async def test_target_is_used_in_the_meantime(

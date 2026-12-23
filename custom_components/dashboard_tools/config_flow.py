@@ -2,7 +2,9 @@
 
 import asyncio
 from collections.abc import Coroutine
+import re
 from typing import Any, override
+from urllib.parse import urlsplit
 
 import probatio
 
@@ -20,16 +22,20 @@ from homeassistant.config_entries import (
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
+    ObjectSelector,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
 )
 from homeassistant.util.ulid import ulid_now
 
 from . import home
 from .board import DECISIONS_PATH, REPORT_PATH
 from .const import (
+    CONF_ADDRESS,
+    CONF_CODE,
     CONF_GOAL,
     CONF_SOURCE,
     CONF_TARGET,
@@ -61,6 +67,8 @@ from .walk import entity_ids
 
 # Long enough to see how often sensors change, short enough to wait for it.
 MEASURE_SECONDS = 30
+
+_ADDRESS = re.compile(r"[a-z0-9_-]+")
 
 
 class DashboardToolsConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -251,7 +259,7 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
     ) -> SubentryFlowResult:
         """Show what was found, before anything is written."""
         self._searched = False
-        options = ["target"] if self._useful else []
+        options = ["target", "yaml"] if self._useful else []
         if self._texts["details"]:
             options.append("details")
         return self.async_show_menu(
@@ -276,11 +284,7 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Choose an empty dashboard. An integration cannot create one itself."""
-        targets = {
-            item.path: item.title
-            for item in await home.async_list(self.hass)
-            if item.editable and item.empty and item.path not in self._targets()
-        }
+        targets = await self._async_empty_dashboards()
         if not targets:
             # Without a hint, the same step again looks as if nothing had happened.
             hint = ""
@@ -290,7 +294,7 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
             self._searched = True
             return self.async_show_menu(
                 step_id="no_target",
-                menu_options=["target", "result"],
+                menu_options=["target", "yaml", "result"],
                 description_placeholders={"hint": hint},
             )
         # Somebody could have used the dashboard in the meantime.
@@ -312,6 +316,69 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
     ) -> SubentryFlowResult:
         """Look for an empty dashboard again."""
         return await self.async_step_target()
+
+    async def _async_empty_dashboards(self) -> dict[str, str]:
+        """Return the titles of all dashboards which can be written."""
+        return {
+            item.path: item.title
+            for item in await home.async_list(self.hass)
+            if item.editable and item.empty and item.path not in self._targets()
+        }
+
+    # Or without a project: the code for a dashboard the user creates
+
+    async def async_step_yaml(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Ask for the address, because links in the new dashboard contain it."""
+        errors = {}
+        if user_input is None:
+            address = next(iter(await self._async_empty_dashboards()), "")
+            user_input = {CONF_ADDRESS: address}
+        else:
+            address = _address(user_input[CONF_ADDRESS])
+            if not _ADDRESS.fullmatch(address):
+                errors[CONF_ADDRESS] = "invalid_address"
+            elif address == self._data[CONF_SOURCE]:
+                errors[CONF_ADDRESS] = "original_address"
+            else:
+                return await self._async_show_code(address)
+        schema = probatio.Schema({probatio.Required(CONF_ADDRESS): TextSelector()})
+        return self.async_show_form(
+            step_id="yaml",
+            data_schema=self.add_suggested_values_to_schema(schema, user_input),
+            errors=errors,
+            last_step=False,
+        )
+
+    async def _async_show_code(self, address: str) -> SubentryFlowResult:
+        """Show the new dashboard with all recommendations. Nothing is written."""
+        rules = self._get_entry().runtime_data.rules
+        try:
+            analysis = await async_analyze(
+                self.hass, rules, {**self._data, CONF_TARGET: address}, self._saved
+            )
+        except HomeAssistantError as error:
+            LOGGER.error("The YAML could not be created", exc_info=error)
+            return self.async_abort(
+                reason="failed", description_placeholders={"error": str(error)}
+            )
+        # The frontend shows an object as YAML.
+        schema = probatio.Schema({probatio.Optional(CONF_CODE): ObjectSelector()})
+        return self.async_show_form(
+            step_id="yaml_code",
+            data_schema=self.add_suggested_values_to_schema(
+                schema, {CONF_CODE: analysis.result.config}
+            ),
+            description_placeholders={"link": f"/{address}"},
+            last_step=False,
+        )
+
+    async def async_step_yaml_code(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Go back after the code was copied. Changes to it have no effect."""
+        return await self.async_step_result()
 
     async def _async_finish(self, target: str) -> SubentryFlowResult:
         """Create the project. The dashboard is written as soon as its entities exist."""
@@ -404,6 +471,11 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
             self._get_entry(), subentry.subentry_id
         )
         return self.async_abort(reason="finished")
+
+
+def _address(text: str) -> str:
+    """Return the path of a dashboard, also from a link to one of its views."""
+    return urlsplit(text.strip()).path.strip("/").partition("/")[0]
 
 
 def _is_useful(analysis: Analysis) -> bool:
