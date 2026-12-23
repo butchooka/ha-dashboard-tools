@@ -12,3 +12,29 @@ accept_finding:
       default: true
       selector:
         boolean:
+    days:
+      selector:
+        number:
+          min: 1
+          max: 365
+          unit_of_measurement: d
+    note:
+      selector:
+        text:
+          multiline: true
+apply_finding:
+  fields:
+    project:
+      required: true
+      selector:
+        text:
+    finding:
+      required: true
+      selector:
+        text:
+undo:
+  fields:
+    project:
+      required: true
+      selector:
+        text:

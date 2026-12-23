@@ -4,10 +4,13 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from itertools import pairwise
 
+from homeassistant.util import dt as dt_util
+
 from .const import Group
 from .convert import Result
 from .decisions import Decision, Place
 from .findings import Finding
+from .store import Acceptance
 from .texts import Texts
 
 _MANY_PLACES = 4
@@ -85,6 +88,25 @@ def finding_label(finding: Finding, texts: Texts) -> str:
     places = places_text(finding.places, texts)
     text = f"{texts.option('group', finding.group)}: {title}"
     return (f"{text} – {places}" if places else text).replace("`", "")
+
+
+def date_text(time: str, texts: Texts) -> str:
+    """Return the local date of a time, as it is usual in the language."""
+    if (moment := dt_util.parse_datetime(time)) is None:
+        return time
+    return dt_util.as_local(moment).strftime(texts.option("report", "date_format"))
+
+
+def acceptance_text(finding: Finding, acceptance: Acceptance, texts: Texts) -> str:
+    """Return an accepted finding with its note, and until when it is hidden."""
+    parts = [finding_label(finding, texts)]
+    if acceptance.until:
+        date = date_text(acceptance.until, texts)
+        parts.append(f"*{texts.option('report', 'snoozed_until', date=date)}*")
+    if acceptance.note:
+        # Quoted line by line, so a list in the note cannot mix with the rest.
+        parts.append("\n".join(f"> {line}" for line in acceptance.note.splitlines()))
+    return "\n\n".join(parts)
 
 
 def finding_text(finding: Finding, texts: Texts, *, short: bool = False) -> str:

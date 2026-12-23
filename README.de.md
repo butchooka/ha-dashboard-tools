@@ -2,7 +2,7 @@
 
 [English](README.md) · **Deutsch**
 
-Die Dashboard-Werkzeuge prüfen Dashboards auf Fehler, Last und veraltete Einstellungen und wandeln sie zwischen nativen Karten, Mushroom und Bubble Card um. Das Original wird nur gelesen. Das Ergebnis ist ein neues Dashboard, in dem sich die Möglichkeiten vor der Entscheidung mit den eigenen Entitäten vergleichen lassen.
+Die Dashboard-Werkzeuge prüfen Dashboards auf Fehler, Last und veraltete Einstellungen und wandeln sie zwischen nativen Karten, Mushroom und Bubble Card um. Das Original ändert sich nur, wenn ein Vorschlag dort ausdrücklich angewendet wird. Das Ergebnis ist ein neues Dashboard, in dem sich die Möglichkeiten vor der Entscheidung mit den eigenen Entitäten vergleichen lassen.
 
 ![Derselbe Abschnitt mit nativen Karten, Mushroom und Bubble Card](docs/images/cards.de.png)
 
@@ -14,7 +14,7 @@ Die Dashboard-Werkzeuge prüfen Dashboards auf Fehler, Last und veraltete Einste
 - **Pop-ups:** Mit Bubble Card kann sich die Ansicht eines Raums als Pop-up öffnen.
 - **Nichts verschwindet stillschweigend:** Der Bericht nennt alles, was fehlt, anders aussieht oder unbekannt ist. Zu jeder entfallenen Funktion stehen die betroffenen Karten und eine Alternative.
 - **Raummeldungen bleiben:** Offene Fenster und Bewegung einer Bereichskarte stehen auch bei Mushroom und Bubble Card in der Raumkarte, auf Wunsch gesammelt oben oder in einer eigenen Ansicht.
-- **Befunde bearbeiten oder akzeptieren:** Jeder Befund im Bericht führt mit einem Knopf zur passenden Ansicht im Bearbeitungsmodus. Akzeptierte Befunde zählen nicht mehr, auch nicht bei späteren Prüfungen.
+- **Befunde abarbeiten:** Jeder Befund im Bericht lässt sich mit einem Knopf bearbeiten, akzeptieren oder 30 Tage zurückstellen. Viele Vorschläge lassen sich direkt im Original anwenden und wieder zurücknehmen.
 - **Links** führen in das neue Dashboard statt in das alte.
 - Entscheidungen und Bericht bestehen nur aus nativen Karten, die Einrichtung läuft vollständig über die Oberfläche. Deutsch und Englisch.
 
@@ -56,13 +56,16 @@ Wird das neue Dashboard vor dem Abschluss von Hand geändert, überschreibt es d
 
 ### Befunde abarbeiten
 
-![Bericht mit Knöpfen zum Bearbeiten und Akzeptieren](docs/images/report.de.png)
+![Bericht mit Knöpfen an jedem Befund](docs/images/report.de.png)
 
-- **Bearbeiten** öffnet die Ansicht des Originals direkt im Bearbeitungsmodus. Der Bericht nennt Abschnitt und Karte, Überschriften zählen mit.
-- **Neu prüfen** liest das Original danach erneut. Erledigte Befunde verschwinden. Die Last wird dabei nicht neu gemessen, das macht **Neu berechnen** beim Projekt.
+- **Bearbeiten** öffnet die Ansicht des Originals direkt im Bearbeitungsmodus. Der Bericht nennt Abschnitt und Karte, Überschriften zählen mit. Wenige Sekunden nach dem Speichern prüft sich der Bericht von selbst neu, erledigte Befunde verschwinden.
+- **Im Original anwenden** setzt den Vorschlag nach einer Rückfrage sofort im Original um. Den Knopf gibt es nur, wenn die Integration die Änderung selbst vornehmen kann. **Letzte Änderung zurücknehmen** stellt den vorherigen Stand wieder her, solange dieselbe Ansicht danach nicht geändert wurde.
 - **Akzeptieren** lässt alles, wie es ist, auch im neuen Dashboard. **Wieder anzeigen** macht das rückgängig. Kommt eine weitere Karte mit demselben Problem dazu, erscheint der Befund wieder.
+- **30 Tage zurückstellen** blendet den Befund aus, danach erscheint er von selbst wieder.
+- **Notiz** führt zur Integration. Dort beim Projekt das Zahnrad und **Befunde und Notizen** wählen. Hier lassen sich auch andere Zeiträume eintragen.
+- **Neu prüfen** liest das Original sofort erneut, zum Beispiel nach Änderungen an Entitäten. Die Last wird dabei nicht neu gemessen, das macht **Neu berechnen** beim Projekt.
 
-Akzeptieren können nur Administratoren. Akzeptierte Befunde gelten je Dashboard und bleiben, bis die Integration entfernt wird.
+Diese Knöpfe funktionieren nur für Administratoren. Akzeptierte und zurückgestellte Befunde gelten je Dashboard und bleiben auch nach **Abschließen** gespeichert, bis die Integration entfernt wird. Dashboards aus YAML-Dateien lassen sich nur von Hand ändern.
 
 ### YAML zum Kopieren
 

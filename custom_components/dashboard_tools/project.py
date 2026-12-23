@@ -2,14 +2,17 @@
 
 import asyncio
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import asdict, dataclass, field
-from typing import Any, override
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.const import EVENT_LOVELACE_UPDATED
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.storage import Store
+from homeassistant.helpers.event import async_call_later, async_track_point_in_utc_time
+from homeassistant.util import dt as dt_util
 
 from . import home
 from .board import Original, decisions_view, report_view, without_tool_views
@@ -19,46 +22,26 @@ from .const import (
     CONF_SOURCE,
     CONF_TARGET,
     DOMAIN,
+    LOGGER,
     SUBENTRY_PROJECT,
     Goal,
     Letter,
 )
 from .convert import Converter, Result
 from .decisions import Decision
-from .findings import Finding
+from .findings import Finding, apply
 from .optimize import optimize
-from .report import question_title
+from .report import finding_label, question_title
 from .rules import Config, Rules
 from .snapshot import Snapshot
+from .store import Acceptance, AppliedChange, ProjectStore, Saved, SavedDecision
 from .texts import Texts
 from .walk import checksum, entity_ids
 
-_STORE_VERSION = 2
-
-
-@dataclass(slots=True)
-class SavedDecision:
-    """What is needed to show a decision before the dashboard is read again."""
-
-    key: str
-    letters: list[str]
-    default: str
-    title: str
-
-
-@dataclass(slots=True)
-class Saved:
-    """What is remembered about a project."""
-
-    # Answers of the user
-    choices: dict[str, str] = field(default_factory=dict)
-    decisions: list[SavedDecision] = field(default_factory=list)
-    # The new dashboard has to be written
-    pending: bool = True
-    # Checksum of what was written, to notice changes by the user
-    written: str | None = None
-    # Changes of entities per minute
-    changes: dict[str, float] = field(default_factory=dict)
+# Saving a dashboard several times in a row should cause a single check.
+REFRESH_SECONDS = 5
+# The default dashboard has no address of its own in the event.
+_DEFAULT_PATH = "lovelace"
 
 
 @dataclass(slots=True)
@@ -141,6 +124,8 @@ class Project:
         self.saved = runtime.store.projects.setdefault(self.key, Saved())
         self._lock = asyncio.Lock()
         self._listeners: list[CALLBACK_TYPE] = []
+        self._cancel_refresh: CALLBACK_TYPE | None = None
+        self._cancel_reminder: CALLBACK_TYPE | None = None
 
     @property
     def key(self) -> str:
@@ -168,6 +153,60 @@ class Project:
         self._listeners.append(listener)
         return lambda: self._listeners.remove(listener)
 
+    @callback
+    def async_start(self) -> CALLBACK_TYPE:
+        """Follow the original. Return a function to stop."""
+
+        @callback
+        def updated(event: Event) -> None:
+            if (event.data.get("url_path") or _DEFAULT_PATH) == self.source:
+                self._cancel(refresh=True)
+                self._cancel_refresh = async_call_later(
+                    self._hass, REFRESH_SECONDS, self._async_refresh
+                )
+
+        remove = self._hass.bus.async_listen(EVENT_LOVELACE_UPDATED, updated)
+        self._schedule_reminder()
+
+        @callback
+        def stop() -> None:
+            remove()
+            self._cancel(refresh=True, reminder=True)
+
+        return stop
+
+    @callback
+    def _cancel(self, *, refresh: bool = False, reminder: bool = False) -> None:
+        """Stop waiting."""
+        if refresh and self._cancel_refresh:
+            self._cancel_refresh()
+            self._cancel_refresh = None
+        if reminder and self._cancel_reminder:
+            self._cancel_reminder()
+            self._cancel_reminder = None
+
+    @callback
+    def _schedule_reminder(self) -> None:
+        """Write the report again as soon as a finding is not hidden any more."""
+        self._cancel(reminder=True)
+        now = dt_util.utcnow()
+        items = self._runtime.store.accepted.get(self.source, {}).values()
+        if times := [end for item in items if (end := item.end) and end > now]:
+            self._cancel_reminder = async_track_point_in_utc_time(
+                self._hass, self._async_refresh, min(times)
+            )
+
+    async def _async_refresh(self, now: datetime) -> None:
+        """Write the new dashboard again without being asked."""
+        if self.saved.pending:
+            return
+        try:
+            await self.async_write()
+        except HomeAssistantError as err:
+            # Nobody waits for this, and the report stays as it was.
+            LOGGER.info("The report was not updated: %s", err)
+            self._schedule_reminder()
+
     def answer(self, decision: SavedDecision) -> str:
         """Return the current answer of a decision."""
         chosen = self.saved.choices.get(decision.key)
@@ -183,17 +222,84 @@ class Project:
             self.saved.choices = previous
             raise
 
-    async def async_accept(self, fingerprint: str, accepted: bool) -> None:
+    async def async_accept(
+        self, fingerprint: str, acceptance: Acceptance | None
+    ) -> None:
         """Accept a finding or show it again, and write the new dashboard."""
         store = self._runtime.store
-        previous = store.accepted.get(self.source, [])
-        others = [item for item in previous if item != fingerprint]
-        store.accepted[self.source] = [*others, fingerprint] if accepted else others
+        previous = store.accepted.get(self.source, {})
+        accepted = {key: item for key, item in previous.items() if key != fingerprint}
+        if acceptance:
+            accepted[fingerprint] = acceptance
+        store.accepted[self.source] = accepted
         try:
             await self.async_write()
         except HomeAssistantError:
             store.accepted[self.source] = previous
             raise
+
+    async def async_apply(self, fingerprint: str) -> None:
+        """Apply a suggestion to the original, and remember how it was before."""
+        async with self._lock:
+            # Without the report, nobody could take the change back.
+            await self._async_check_target()
+            analysis = await self.async_analyze()
+            finding = next(
+                (
+                    item
+                    for item in analysis.findings or ()
+                    if item.fingerprint == fingerprint and item.edits
+                ),
+                None,
+            )
+            if finding is None or not home.is_editable(self._hass, self.source):
+                raise self._error("finding_missing")
+            new = apply(analysis.source, finding.edits)
+            if await home.async_load(self._hass, self.source) != analysis.source:
+                raise self._error("original_changed")
+            texts = await Texts.async_create(self._hass)
+            title = finding_label(finding, texts)
+            await home.async_save(self._hass, self.source, new)
+            store = self._runtime.store
+            store.remember(
+                self.source, AppliedChange.between(title, analysis.source, new)
+            )
+            await store.async_save()
+        await self.async_write()
+
+    async def async_undo(self) -> None:
+        """Take the last change of the original back."""
+        async with self._lock:
+            await self._async_check_target()
+            store = self._runtime.store
+            changes = store.applied.get(self.source, [])
+            current = await home.async_load(self._hass, self.source)
+            before = changes[-1].undo(current) if changes and current else None
+            if before is None or not home.is_editable(self._hass, self.source):
+                raise self._error("undo_impossible")
+            await home.async_save(self._hass, self.source, before)
+            store.applied[self.source] = changes[:-1]
+            await store.async_save()
+        await self.async_write()
+
+    async def async_analyze(self) -> Analysis:
+        """Read the original."""
+        return await async_analyze(
+            self._hass,
+            self._rules,
+            self.subentry.data,
+            self.saved,
+            self._runtime.store.active(self.source),
+        )
+
+    async def _async_check_target(self) -> Config:
+        """Return the new dashboard if it is still as it was written."""
+        current = await home.async_load(self._hass, self.target)
+        if current is None:
+            raise self._error("target_missing")
+        if not home.is_empty(current) and checksum(current) != self.saved.written:
+            raise self._error("target_changed")
+        return current
 
     async def async_write(self, *, force: bool = False) -> None:
         """Create the new dashboard.
@@ -201,30 +307,23 @@ class Project:
         Manual changes are only overwritten if the user has asked for that.
         """
         async with self._lock:
-            current = await home.async_load(self._hass, self.target)
-            if current is None:
-                raise self._error("target_missing")
-            if (
-                not force
-                and not home.is_empty(current)
-                and checksum(current) != self.saved.written
-            ):
-                raise self._error("target_changed")
-            analysis = await async_analyze(
-                self._hass,
-                self._rules,
-                self.subentry.data,
-                self.saved,
-                self._runtime.store.accepted.get(self.source, ()),
-            )
+            if force:
+                current = await home.async_load(self._hass, self.target)
+                if current is None:
+                    raise self._error("target_missing")
+            else:
+                current = await self._async_check_target()
+            analysis = await self.async_analyze()
             changed = await self._async_update_decisions(analysis.result.decisions)
             config = await self._async_build(analysis)
-            await home.async_save(self._hass, self.target, config)
+            if config != current:
+                await home.async_save(self._hass, self.target, config)
             self.saved.written = checksum(config)
             # With other decisions, their entities have to be created before the
             # dashboard can contain them.
             self.saved.pending = changed
             await self._runtime.store.async_save()
+        self._schedule_reminder()
         if changed:
             self._reload()
         for listener in list(self._listeners):
@@ -246,6 +345,8 @@ class Project:
         result = analysis.result
         known = frozenset(analysis.snapshot.entities)
         entities = self._entities()
+        accepted = self._runtime.store.active(self.source)
+        changes = self._runtime.store.applied.get(self.source, [])
         config = {**result.config}
         # Links can contain the number of a view, so the new ones are the last ones.
         config["views"] = [
@@ -260,7 +361,14 @@ class Project:
                 analysis.findings,
                 result,
                 texts,
-                accepted=analysis.accepted,
+                accepted=[
+                    (item, accepted[item.fingerprint])
+                    for item in analysis.accepted
+                    if item.fingerprint in accepted
+                ],
+                changes=changes,
+                can_undo=bool(changes)
+                and changes[-1].undo(analysis.source) is not None,
                 original=Original(
                     self.source,
                     [
@@ -330,60 +438,6 @@ def saved_decisions(decisions: list[Decision], texts: Texts) -> list[SavedDecisi
         )
         for item in decisions
     ]
-
-
-class _VersionedStore(Store[dict[str, Any]]):
-    """Read files of older versions, too."""
-
-    @override
-    async def _async_migrate_func(
-        self,
-        old_major_version: int,
-        old_minor_version: int,
-        old_data: dict[str, Any],
-    ) -> dict[str, Any]:
-        """Convert the first version, which only had projects."""
-        if old_major_version > _STORE_VERSION:
-            raise NotImplementedError
-        return {"projects": old_data, "accepted": {}}
-
-
-class ProjectStore:
-    """Remember the answers of all projects, and what was accepted."""
-
-    def __init__(self, hass: HomeAssistant) -> None:
-        """Initialize."""
-        self._store = _VersionedStore(hass, _STORE_VERSION, DOMAIN)
-        self.projects: dict[str, Saved] = {}
-        # Findings by the path of their dashboard, they stay longer than a project.
-        self.accepted: dict[str, list[str]] = {}
-
-    async def async_load(self) -> None:
-        """Read the file."""
-        content = await self._store.async_load() or {}
-        self.accepted = content.get("accepted", {})
-        for key, data in content.get("projects", {}).items():
-            decisions = [SavedDecision(**item) for item in data.pop("decisions")]
-            self.projects[key] = Saved(**data, decisions=decisions)
-
-    async def async_save(self, wanted: set[str] | None = None) -> None:
-        """Write the file. Only some projects stay if their keys are given."""
-        if wanted is not None:
-            self.projects = {
-                key: saved for key, saved in self.projects.items() if key in wanted
-            }
-        await self._store.async_save(
-            {
-                "projects": {key: asdict(item) for key, item in self.projects.items()},
-                "accepted": {
-                    key: items for key, items in self.accepted.items() if items
-                },
-            }
-        )
-
-    async def async_remove(self) -> None:
-        """Delete the file."""
-        await self._store.async_remove()
 
 
 @dataclass(slots=True)

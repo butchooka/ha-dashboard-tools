@@ -20,6 +20,7 @@ from custom_components.dashboard_tools.const import (
     Goal,
     Group,
     Letter,
+    Status,
 )
 from custom_components.dashboard_tools.convert import Converter
 from custom_components.dashboard_tools.neutral import ACTIONS, LOOKS
@@ -30,6 +31,7 @@ from custom_components.dashboard_tools.report import (
     question_title,
 )
 from custom_components.dashboard_tools.rules import Config
+from custom_components.dashboard_tools.store import Acceptance, AppliedChange
 from custom_components.dashboard_tools.texts import Texts
 
 from .builders import (
@@ -98,6 +100,7 @@ def test_same_keys_and_placeholders() -> None:
         ("group", Group),
         ("certainty", Certainty),
         ("effort", Effort),
+        ("finding_state", Status),
     ],
 )
 def test_every_option_has_a_text(selector: str, wanted: Any) -> None:
@@ -201,7 +204,12 @@ def test_check_without_gaps(language: str) -> None:
         words,
         entities=100,
         original=original,
-        accepted=accepted,
+        accepted=[
+            (item, Acceptance("Because", "2026-12-24T00:00:00+00:00"))
+            for item in accepted
+        ],
+        changes=[AppliedChange("Test", "2026-12-24T00:00:00+00:00", [])],
+        can_undo=True,
         refresh="button.refresh",
     )
     own = "\n".join(
@@ -213,7 +221,7 @@ def test_check_without_gaps(language: str) -> None:
         ]
     )
     names = {key for finding in findings for key in finding.placeholders}
-    names |= {"places", "lost", "count", "difference"}
+    names |= {"places", "lost", "count", "difference", "date", "days"}
     for name in names:
         assert f"[{name}]" not in own + strings(decisions), name
     # Keys would be written with an underscore.

@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](README.de.md)
 
-Dashboard Tools checks your dashboards for errors, load, and outdated settings, and converts them between the native cards, Mushroom, and Bubble Card. The original is only read. The result is a new dashboard, in which you compare the options with your own entities before you decide.
+Dashboard Tools checks your dashboards for errors, load, and outdated settings, and converts them between the native cards, Mushroom, and Bubble Card. The original only changes if you explicitly apply a suggestion to it. The result is a new dashboard, in which you compare the options with your own entities before you decide.
 
 ![The same section with native cards, Mushroom, and Bubble Card](docs/images/cards.en.png)
 
@@ -14,7 +14,7 @@ Dashboard Tools checks your dashboards for errors, load, and outdated settings, 
 - **Pop-ups:** with Bubble Card, the view of a room can open as a pop-up.
 - **Nothing disappears silently:** the report lists everything that is missing, different, or unknown. For each lost function, it names the affected cards and an alternative.
 - **Warnings of rooms stay:** open windows and motion of an area card are also on the room cards of Mushroom and Bubble Card, or on request together at the top or in a view of their own.
-- **Edit or accept findings:** a button leads from each finding in the report to its view, ready to be edited. Accepted findings do not count any more, also in later checks.
+- **Work on the findings:** buttons in the report edit, accept, or postpone each finding for 30 days. Many suggestions can be applied directly to the original, and taken back.
 - **Links** lead to the new dashboard instead of the old one.
 - Only native cards for decisions and report, set up completely in the user interface. English and German.
 
@@ -56,11 +56,14 @@ If you change the new dashboard by hand before you finish, it is not overwritten
 
 ### Work on the findings
 
-- **Edit** opens the view of the original, ready to be changed. The report names the section and the card, headings count, too.
-- **Check again** reads the original once more. Corrected findings disappear. The load is not measured again, **Calculate again** of the project does that.
+- **Edit** opens the view of the original, ready to be changed. The report names the section and the card, headings count, too. A few seconds after you save, the report checks itself again, and corrected findings disappear.
+- **Apply to original** makes the suggested change in the original immediately, after a confirmation. The button is only there if the integration can make the change on its own. **Take back the last change** restores the previous state, as long as the same view was not changed afterwards.
 - **Accept** leaves everything as it is, also in the new dashboard. **Show again** takes that back. If another card has the same problem, the finding appears again.
+- **Postpone 30 days** hides the finding, and it returns on its own afterwards.
+- **Note** leads to the integration. Select the gear icon of the project and **Findings and notes** there. You can also enter other periods.
+- **Check again** reads the original immediately, for example after changes of entities. The load is not measured again, **Calculate again** of the project does that.
 
-Only administrators can accept findings. Accepted findings belong to their dashboard, and stay until the integration is removed.
+These buttons only work for administrators. Accepted and postponed findings belong to their dashboard, and stay after **Finish**, until the integration is removed. Dashboards from YAML files can only be changed by hand.
 
 ### YAML to copy
 

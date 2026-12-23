@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Dashboard-Werkzeuge",
-        "description": "Prüft Dashboards und baut sie auf Wunsch um: einfacher, sparsamer oder mit anderen Karten.\n\nDas Original wird nur gelesen. Das Ergebnis landet immer in einem neuen Dashboard."
+        "description": "Prüft Dashboards und baut sie auf Wunsch um: einfacher, sparsamer oder mit anderen Karten.\n\nDas Ergebnis landet immer in einem neuen Dashboard. Das Original ändert sich nur, wenn im Bericht ein Vorschlag ausdrücklich dort angewendet wird."
       }
     }
   },
@@ -23,7 +23,7 @@
             "goal": "Ziel"
           },
           "data_description": {
-            "source": "Wird nur gelesen und nie verändert."
+            "source": "Der Assistent liest es nur. Ändern lässt es sich später im Bericht, einzeln und nach Rückfrage."
           }
         },
         "card_missing": {
@@ -92,6 +92,7 @@
           "title": "Einzelheiten",
           "description": "**{title}**\n\n{answers}\n\n[Entscheidungen öffnen]({decisions})\n\n[Bericht öffnen]({report})",
           "menu_options": {
+            "findings": "Befunde und Notizen",
             "rewrite": "Neu berechnen",
             "finish": "Abschließen"
           },
@@ -109,6 +110,26 @@
           "description": "Ausgewählte Befunde bleiben, wie sie sind. Sie zählen nicht mehr mit, auch nicht bei späteren Prüfungen dieses Dashboards.\n\nKommt eine weitere Karte mit demselben Problem dazu, erscheint der Befund wieder.",
           "data": {
             "accepted": "Akzeptierte Befunde"
+          }
+        },
+        "findings": {
+          "title": "Befund auswählen",
+          "description": "Hier lassen sich Befunde akzeptieren, zurückstellen und mit einer Notiz versehen.",
+          "data": {
+            "finding": "Befund"
+          }
+        },
+        "finding": {
+          "title": "Befund bearbeiten",
+          "description": "{finding}",
+          "data": {
+            "state": "Status",
+            "days": "Tage",
+            "note": "Notiz"
+          },
+          "data_description": {
+            "days": "Gilt nur für „Zurückgestellt“. Danach erscheint der Befund wieder.",
+            "note": "Steht im Bericht, zum Beispiel warum etwas so bleiben soll. Gilt nicht für offene Befunde."
           }
         }
       },
@@ -128,7 +149,9 @@
         "no_dashboard": "Es gibt kein Dashboard mit Karten. Automatisch erzeugte Dashboards lassen sich nicht prüfen.",
         "failed": "Das hat nicht funktioniert. Einzelheiten stehen im Protokoll.\n\n{error}",
         "rewritten": "Das neue Dashboard ist auf dem aktuellen Stand.",
-        "finished": "Das Projekt ist abgeschlossen. Das neue Dashboard bleibt."
+        "finished": "Das Projekt ist abgeschlossen. Das neue Dashboard bleibt.",
+        "no_findings": "Es gibt keine Befunde.",
+        "finding_saved": "Gespeichert. Der Bericht ist auf dem aktuellen Stand."
       }
     }
   },
@@ -164,6 +187,15 @@
     },
     "project_missing": {
       "message": "Zu diesem Bericht gibt es kein Projekt mehr."
+    },
+    "finding_missing": {
+      "message": "Diesen Vorschlag gibt es nicht mehr. Im Bericht \"Neu prüfen\" wählen."
+    },
+    "original_changed": {
+      "message": "Das Original wurde gerade geändert. Bitte noch einmal versuchen."
+    },
+    "undo_impossible": {
+      "message": "Die letzte Änderung lässt sich nicht zurücknehmen, weil die Ansicht seitdem geändert wurde."
     }
   },
   "issues": {
@@ -455,7 +487,7 @@
         "alerts_in_card": "Das Symbol erscheint nur, solange etwas gemeldet wird.",
         "alerts_summary": "Steht ganz oben in der Ansicht mit den Räumen und ist nur zu sehen, solange etwas gemeldet wird.",
         "alerts_page": "Neue Ansicht am Ende des Dashboards mit allen Sensoren, nach Räumen sortiert.",
-        "report_intro": "**Bearbeiten** öffnet die Ansicht im Original direkt im Bearbeitungsmodus. Überschriften zählen bei den Kartennummern mit. Danach hier **Neu prüfen** wählen. **Akzeptieren** lässt alles, wie es ist, und gilt auch für spätere Prüfungen."
+        "report_intro": "**Bearbeiten** öffnet die Ansicht im Original direkt im Bearbeitungsmodus. Überschriften zählen bei den Kartennummern mit. Nach dem Speichern prüft sich der Bericht von selbst neu.\n\n**Im Original anwenden** setzt den Vorschlag sofort um. **Akzeptieren** lässt alles, wie es ist, und gilt auch für spätere Prüfungen."
       }
     },
     "report": {
@@ -482,7 +514,7 @@
         "changed_title": "Sieht anders aus",
         "kept_title": "Unverändert übernommen",
         "kept_text": "Für diese Karten gibt es kein Gegenstück, oder sie sollen bleiben.",
-        "accepted": "Akzeptiert",
+        "accepted": "Akzeptiert oder zurückgestellt",
         "accept": "Akzeptieren",
         "reopen": "Wieder anzeigen",
         "edit": "Bearbeiten",
@@ -491,7 +523,17 @@
         "place_section": "Abschnitt [number]",
         "place_card": "Karte [number]",
         "place_badge": "Badge [number]",
-        "alternative": "Alternative"
+        "alternative": "Alternative",
+        "snooze": "[days] Tage zurückstellen",
+        "snoozed_until": "Zurückgestellt bis [date]",
+        "note": "Notiz",
+        "apply": "Im Original anwenden",
+        "apply_confirm": "Den Vorschlag jetzt im Original umsetzen? Das lässt sich hier im Bericht rückgängig machen.",
+        "applied": "Im Original angewendet",
+        "undo": "Letzte Änderung zurücknehmen",
+        "undo_confirm": "Diese Änderung im Original zurücknehmen? [title]",
+        "undo_changed": "Die betroffene Ansicht wurde seitdem geändert. Die letzte Änderung lässt sich deshalb nicht mehr automatisch zurücknehmen.",
+        "date_format": "%d.%m.%Y"
       }
     },
     "alternative": {
@@ -505,6 +547,13 @@
         "card": "Die Originalkarte behalten, oder ihre Entitäten in einer anderen Ansicht zusammenfassen.",
         "content": "Die Angaben stehen weiter im Dialog der Entität. Für eine dauerhafte Anzeige eine eigene Karte ergänzen.",
         "other": "Die Aktion auf einen eigenen Knopf legen, oder die Originalkarte behalten."
+      }
+    },
+    "finding_state": {
+      "options": {
+        "open": "Offen",
+        "accepted": "Akzeptiert",
+        "snoozed": "Zurückgestellt"
       }
     }
   },
@@ -524,6 +573,38 @@
         "accepted": {
           "name": "Akzeptiert",
           "description": "Ausschalten, um den Befund wieder anzuzeigen."
+        },
+        "days": {
+          "name": "Tage",
+          "description": "Blendet den Befund nur für diese Zeit aus."
+        },
+        "note": {
+          "name": "Notiz",
+          "description": "Steht im Bericht beim Befund."
+        }
+      }
+    },
+    "apply_finding": {
+      "name": "Vorschlag im Original anwenden",
+      "description": "Setzt den Vorschlag eines Befunds im ursprünglichen Dashboard um.",
+      "fields": {
+        "project": {
+          "name": "Projekt",
+          "description": "Kennung des Projekts, wie sie im Knopf des Berichts steht."
+        },
+        "finding": {
+          "name": "Befund",
+          "description": "Kennung des Befunds, wie sie im Knopf des Berichts steht."
+        }
+      }
+    },
+    "undo": {
+      "name": "Letzte Änderung zurücknehmen",
+      "description": "Nimmt die letzte Änderung zurück, die ein Vorschlag am ursprünglichen Dashboard gemacht hat.",
+      "fields": {
+        "project": {
+          "name": "Projekt",
+          "description": "Kennung des Projekts, wie sie im Knopf des Berichts steht."
         }
       }
     }

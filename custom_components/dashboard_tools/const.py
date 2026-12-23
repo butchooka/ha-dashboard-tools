@@ -10,9 +10,16 @@ LOGGER: Final = logging.getLogger(__package__)
 SUBENTRY_PROJECT: Final = "project"
 
 ACTION_ACCEPT: Final = "accept_finding"
+ACTION_APPLY: Final = "apply_finding"
+ACTION_UNDO: Final = "undo"
 ATTR_ACCEPTED: Final = "accepted"
+ATTR_DAYS: Final = "days"
 ATTR_FINDING: Final = "finding"
+ATTR_NOTE: Final = "note"
 ATTR_PROJECT: Final = "project"
+
+# How long a finding is hidden if the user does not want to decide now
+SNOOZE_DAYS: Final = 30
 
 CONF_ADDRESS = "address"
 CONF_CODE = "code"
@@ -20,6 +27,8 @@ CONF_GOAL: Final = "goal"
 CONF_SOURCE: Final = "source"
 CONF_TARGET: Final = "target"
 CONF_ACCEPTED: Final = "accepted"
+CONF_FINDING: Final = "finding"
+CONF_STATE: Final = "state"
 
 
 class Goal(StrEnum):
@@ -57,6 +66,14 @@ class Effort(StrEnum):
     NONE = "none"
     LOW = "low"
     HIGH = "high"
+
+
+class Status(StrEnum):
+    """What the user thinks about a finding."""
+
+    OPEN = "open"
+    ACCEPTED = "accepted"
+    SNOOZED = "snoozed"
 
 
 class Letter(StrEnum):

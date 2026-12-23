@@ -22,33 +22,43 @@ from homeassistant.config_entries import (
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     ObjectSelector,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
     TextSelector,
+    TextSelectorConfig,
 )
 from homeassistant.util.ulid import ulid_now
 
 from . import home
+from .actions import acceptance
 from .board import DECISIONS_PATH, REPORT_PATH
 from .const import (
+    ATTR_DAYS,
+    ATTR_NOTE,
     CONF_ACCEPTED,
     CONF_ADDRESS,
     CONF_CODE,
+    CONF_FINDING,
     CONF_GOAL,
     CONF_SOURCE,
+    CONF_STATE,
     CONF_TARGET,
     DOMAIN,
     LOGGER,
+    SNOOZE_DAYS,
     SUBENTRY_PROJECT,
     Goal,
+    Status,
 )
 from .project import (
     Analysis,
     Project,
-    Saved,
     ToolsConfigEntry,
     async_analyze,
     project_subentries,
@@ -64,6 +74,7 @@ from .report import (
     question_title,
 )
 from .rules import Family
+from .store import Acceptance, Saved
 from .texts import Texts
 from .walk import entity_ids
 
@@ -121,6 +132,7 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
         self._texts: dict[str, str] = {}
         self._useful = False
         self._labels: dict[str, str] = {}
+        self._finding = ""
         self._searched = False
         self._work: asyncio.Task[Any] | None = None
 
@@ -223,7 +235,7 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
     async def _async_calculate(self, more: dict[str, str] | None = None) -> Analysis:
         """Calculate the new dashboard with everything that is known so far."""
         runtime = self._get_entry().runtime_data
-        accepted = runtime.store.accepted.get(self._data[CONF_SOURCE], ())
+        accepted = runtime.store.active(self._data[CONF_SOURCE])
         return await async_analyze(
             self.hass,
             runtime.rules,
@@ -307,24 +319,25 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
         """Choose the findings which are fine as they are."""
         store = self._get_entry().runtime_data.store
         source = self._data[CONF_SOURCE]
-        accepted = store.accepted.get(source, [])
+        accepted = store.active(source)
         if user_input is not None:
             # Others can come back, for example if a device is offline again.
-            others = [item for item in accepted if item not in self._labels]
-            store.accepted[source] = [*others, *user_input[CONF_ACCEPTED]]
+            chosen = {*accepted.keys() - self._labels, *user_input[CONF_ACCEPTED]}
+            store.accepted[source] = {
+                item: accepted.get(item, Acceptance()) for item in sorted(chosen)
+            }
             await store.async_save()
             await self._async_show(await self._async_calculate())
             return await self.async_step_result()
-        chosen = [item for item in accepted if item in self._labels]
-        options = [
-            SelectOptionDict(value=value, label=label)
-            for value, label in self._labels.items()
-        ]
+        options = self._finding_options()
         return self.async_show_form(
             step_id="accept",
             data_schema=probatio.Schema(
                 {
-                    probatio.Optional(CONF_ACCEPTED, default=chosen): SelectSelector(
+                    probatio.Optional(
+                        CONF_ACCEPTED,
+                        default=[item for item in accepted if item in self._labels],
+                    ): SelectSelector(
                         SelectSelectorConfig(
                             options=options,
                             multiple=True,
@@ -470,7 +483,11 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
         )
         return self.async_show_menu(
             step_id="reconfigure",
-            menu_options=["rewrite", "finish"],
+            menu_options=[
+                *(["findings"] if project.goal is Goal.CHECK else []),
+                "rewrite",
+                "finish",
+            ],
             description_placeholders={
                 "title": project.subentry.title,
                 "answers": answers or texts.option("board", "no_decisions"),
@@ -484,6 +501,95 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
         entry: ToolsConfigEntry = self._get_entry()
         subentry = self._get_reconfigure_subentry()
         return entry.runtime_data.projects[subentry.subentry_id]
+
+    def _finding_options(self) -> list[SelectOptionDict]:
+        """Return all findings to choose from."""
+        return [
+            SelectOptionDict(value=value, label=label)
+            for value, label in self._labels.items()
+        ]
+
+    async def async_step_findings(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Choose a finding to accept it, or to write a note."""
+        if user_input is not None:
+            self._finding = user_input[CONF_FINDING]
+            return await self.async_step_finding()
+        try:
+            analysis = await self._project().async_analyze()
+        except HomeAssistantError as error:
+            return self.async_abort(
+                reason="failed", description_placeholders={"error": str(error)}
+            )
+        texts = await Texts.async_create(self.hass)
+        self._labels = {
+            item.fingerprint: finding_label(item, texts)
+            for item in (*(analysis.findings or ()), *analysis.accepted)
+        }
+        if not self._labels:
+            return self.async_abort(reason="no_findings")
+        selector = SelectSelector(
+            SelectSelectorConfig(
+                options=self._finding_options(), mode=SelectSelectorMode.LIST
+            )
+        )
+        return self.async_show_form(
+            step_id="findings",
+            data_schema=probatio.Schema({probatio.Required(CONF_FINDING): selector}),
+            last_step=False,
+        )
+
+    async def async_step_finding(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Decide what happens to a finding."""
+        project = self._project()
+        if user_input is not None:
+            status = Status(user_input[CONF_STATE])
+            days = int(user_input[ATTR_DAYS]) if status is Status.SNOOZED else None
+            new = acceptance(user_input.get(ATTR_NOTE, ""), days)
+            try:
+                await project.async_accept(
+                    self._finding, None if status is Status.OPEN else new
+                )
+            except HomeAssistantError as error:
+                return self.async_abort(
+                    reason="failed", description_placeholders={"error": str(error)}
+                )
+            return self.async_abort(reason="finding_saved")
+        store = self._get_entry().runtime_data.store
+        current = store.active(project.source).get(self._finding)
+        status = Status.OPEN
+        if current:
+            status = Status.SNOOZED if current.until else Status.ACCEPTED
+        schema = probatio.Schema(
+            {
+                probatio.Required(
+                    CONF_STATE,
+                    default=(status if current else Status.ACCEPTED).value,
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[item.value for item in Status],
+                        mode=SelectSelectorMode.LIST,
+                        translation_key="finding_state",
+                    )
+                ),
+                probatio.Required(ATTR_DAYS, default=SNOOZE_DAYS): NumberSelector(
+                    NumberSelectorConfig(min=1, max=365, mode=NumberSelectorMode.BOX)
+                ),
+                probatio.Optional(ATTR_NOTE): TextSelector(
+                    TextSelectorConfig(multiline=True)
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="finding",
+            data_schema=self.add_suggested_values_to_schema(
+                schema, {ATTR_NOTE: current.note if current else ""}
+            ),
+            description_placeholders={"finding": self._labels[self._finding]},
+        )
 
     async def async_step_rewrite(
         self, user_input: dict[str, Any] | None = None

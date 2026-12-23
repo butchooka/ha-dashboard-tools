@@ -4,23 +4,20 @@
 
 - Gewachsene Dashboards einfacher und sparsamer machen, ohne etwas unbemerkt zu verlieren
 - Kartenfamilie wechseln können, auch wieder zurück
-- Das Original bleibt immer unverändert
+- Das Original nur ändern, wenn ein Vorschlag dort ausdrücklich angewendet wird, immer mit Rückgängig
 
 ## Als Nächstes
 
-- Test in einer echten Instanz: erst eine Prüfung, dann eine Umwandlung nach Mushroom, danach nach Bubble Card
+- Test in einer echten Instanz: erst eine Prüfung, dann eine Umwandlung nach Mushroom, danach nach Bubble Card. Dabei auch **Im Original anwenden** und **Letzte Änderung zurücknehmen** testen, vorher ein Backup anlegen
 - Nach dem Update auf Home Assistant 2027.1 die Regeln in `rules/native.json` anpassen: Kacheln bekommen `primary` und `secondary`, Badges `label` und `content`
 - Nach dem Test: Version 0.1.0 mit Datum in beide Changelogs eintragen und als GitHub-Release veröffentlichen
 - Englisches Bildschirmfoto vom Bericht ergänzen (`docs/images/report.en.png`), die deutsche Fassung ist da
-- `hassfest` erneut laufen lassen, seit dem letzten Lauf kam die Aktion `accept_finding` dazu
+- Nach dem nächsten Push den Lauf **Validate** auf GitHub ansehen: `hassfest` prüft dort auch die neuen Aktionen `apply_finding` und `undo`
 - Auf GitHub Beschreibung und Topics setzen, damit die Marketplace-Prüfung besteht
 
 ## Ideen
 
 - button-card mit Vorlagen und Zuständen besser lesen
-- Nach dem Speichern des Originals von selbst neu prüfen, statt **Neu prüfen** zu wählen
-- Einzelne Vorschläge auf Wunsch direkt im Original anwenden, mit Sicherung und Rückgängig. Bisher wird das Original nie geändert
-- Befunde zurückstellen („in 30 Tagen erinnern“) und Akzeptieren mit Notiz
 - Vor **Abschließen** alle offenen Verluste noch einmal bestätigen lassen
 - Mindestversionen der installierten Karten mit Home Assistant vergleichen
 - Aufwendige Templates auf Wunsch direkt als Helfer anlegen
@@ -34,7 +31,7 @@ Neue Versionen betreffen meist nur `rules/*.json`, nicht das Programm. Drei Stuf
 
 | Stufe | Aufgabe | Womit | Stand |
 |---|---|---|---|
-| 1 | Neue Version oder archiviertes Repo erkennen | `check_releases.py`, vorerst von Hand | Skript vorhanden, Workflow später |
+| 1 | Neue Version oder archiviertes Repo erkennen | `check_releases.py`, monatlich über den Workflow `Rules` | eingerichtet |
 | 2 | Neue und entfernte Schlüssel und Kartentypen auflisten | Skript, ohne KI | offen |
 | 3 | Bedeutung einordnen: `map`, `lost`, `functions`, `features`, `deprecated` | KI mit dem Prompt unten, danach prüfen | offen |
 
@@ -44,13 +41,14 @@ Quellen für Stufe 2:
 - **Home Assistant:** `types.ts` im Repo `home-assistant/frontend`, der Vergleichslink des Skripts führt dorthin. Die passende Frontend-Version steht in `core` unter `homeassistant/components/frontend/manifest.json`
 - **Bubble Card:** Optionen in der `README.md`, dazu `src/`. Weniger einheitlich, deshalb hier eher die KI vergleichen lassen
 
-Vorerst: Skript ab und zu von Hand starten (`python scripts/check_releases.py`). Es trägt neue Versionen unter `latest` ein, `checked` bleibt stehen. Meldet es etwas Neues, folgt Stufe 3 mit dem Prompt.
+Ablauf:
 
-Später, eigener Schritt mit Prüfung: GitHub Actions
+1. Der Workflow `Rules` startet am 15. jedes Monats `check_releases.py`. Es trägt neue Versionen unter `latest` ein, `checked` bleibt stehen
+2. Gibt es etwas Neues, entsteht ein Pull Request vom Branch `rules-update`
+3. Auf diesem Branch Stufe 3 mit dem Prompt ausführen, committen und pushen
+4. In einer Testinstanz umwandeln, dann mergen. Nie automatisch mergen
 
-- `.github/workflows/` anlegen: wöchentlicher Abgleich, dazu Tests, `hassfest` und HACS-Action
-- Auf GitHub unter **Settings > Actions > General** Pull Requests durch GitHub Actions erlauben, sonst kann der Abgleich keinen anlegen
-- Nie automatisch mergen
+Voraussetzung auf GitHub: **Settings > Actions > General**, Pull Requests durch GitHub Actions erlauben.
 
 #### Prompt für Stufe 3
 

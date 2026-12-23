@@ -6,10 +6,14 @@ from typing import Any
 
 from .const import (
     ACTION_ACCEPT,
+    ACTION_APPLY,
+    ACTION_UNDO,
     ATTR_ACCEPTED,
+    ATTR_DAYS,
     ATTR_FINDING,
     ATTR_PROJECT,
     DOMAIN,
+    SNOOZE_DAYS,
     Group,
 )
 from .convert import Result
@@ -17,9 +21,10 @@ from .decisions import Decision, Option
 from .findings import CLEANUP, Finding
 from .neutral import as_list, with_entity
 from .report import (
+    acceptance_text,
     conversion_notes,
     coverage,
-    finding_label,
+    date_text,
     finding_text,
     findings_summary,
     places_text,
@@ -27,6 +32,7 @@ from .report import (
     question_title,
 )
 from .rules import Config
+from .store import Acceptance, AppliedChange
 from .texts import Texts
 
 DECISIONS_PATH = "dashboard-tools-decisions"
@@ -54,6 +60,7 @@ _OPTION_NOTES = {
 # More links would not fit next to each other.
 _MAX_LINKS = 3
 _RESOURCES = "/config/lovelace/resources"
+_INTEGRATION = f"/config/integrations/integration/{DOMAIN}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -309,7 +316,9 @@ def report_view(
     *,
     entities: int,
     original: Original,
-    accepted: Sequence[Finding] = (),
+    accepted: Sequence[tuple[Finding, Acceptance]] = (),
+    changes: Sequence[AppliedChange] = (),
+    can_undo: bool = False,
     refresh: str | None = None,
 ) -> Config:
     """Return a view with everything the user should know."""
@@ -352,12 +361,12 @@ def report_view(
     if accepted:
         title = texts.option("report", "accepted")
         cards = [_heading(title, "mdi:check-circle-outline")]
-        for item in accepted:
-            cards.append(_text(finding_label(item, texts)))
-            cards.append(
-                {"type": "heading", "badges": [_accept(item, texts, original, False)]}
-            )
+        for item, acceptance in accepted:
+            cards.append(_text(acceptance_text(item, acceptance, texts)))
+            cards.append(_buttons(_note(texts), _reopen(item, texts, original)))
         sections.append({"type": "grid", "cards": cards})
+    if changes and findings is not None:
+        sections.append(_changes(changes, texts, original, can_undo))
     if findings is None:
         sections.extend(
             {
@@ -385,14 +394,104 @@ def _finding(finding: Finding, texts: Texts, original: Original) -> list[Config]
     return [
         _heading(title.replace("`", ""), small=True),
         _text(finding_text(finding, texts)),
-        {
-            "type": "heading",
-            "badges": [
-                *_links(finding, texts, original),
-                _accept(finding, texts, original, True),
-            ],
-        },
+        # More buttons would not fit into one row on a phone.
+        _buttons(*_links(finding, texts, original), *_apply(finding, texts, original)),
+        _buttons(
+            _action(
+                "mdi:check",
+                texts.option("report", "accept"),
+                ACTION_ACCEPT,
+                {**_ids(finding, original), ATTR_ACCEPTED: True},
+            ),
+            _action(
+                "mdi:clock-outline",
+                texts.option("report", "snooze", days=str(SNOOZE_DAYS)),
+                ACTION_ACCEPT,
+                {**_ids(finding, original), ATTR_DAYS: SNOOZE_DAYS},
+            ),
+        ),
     ]
+
+
+def _buttons(*buttons: Config) -> Config:
+    """Return a row with small buttons."""
+    return {"type": "heading", "badges": list(buttons)}
+
+
+def _action(
+    icon: str, text: str, action: str, data: Config, confirmation: str | None = None
+) -> Config:
+    """Return a small button for an action of this integration."""
+    tap: Config = {
+        "action": "perform-action",
+        "perform_action": f"{DOMAIN}.{action}",
+        "data": data,
+    }
+    if confirmation:
+        tap["confirmation"] = {"text": confirmation}
+    return {"type": "button", "icon": icon, "text": text, "tap_action": tap}
+
+
+def _ids(finding: Finding, original: Original) -> Config:
+    """Return how an action finds a finding."""
+    return {ATTR_PROJECT: original.project, ATTR_FINDING: finding.fingerprint}
+
+
+def _apply(finding: Finding, texts: Texts, original: Original) -> list[Config]:
+    """Return a button to change the original, if that is possible."""
+    if not finding.edits or not original.editable:
+        return []
+    return [
+        _action(
+            "mdi:auto-fix",
+            texts.option("report", "apply"),
+            ACTION_APPLY,
+            _ids(finding, original),
+            texts.option("report", "apply_confirm"),
+        )
+    ]
+
+
+def _reopen(finding: Finding, texts: Texts, original: Original) -> Config:
+    """Return a button to show an accepted finding again."""
+    return _action(
+        "mdi:undo",
+        texts.option("report", "reopen"),
+        ACTION_ACCEPT,
+        {**_ids(finding, original), ATTR_ACCEPTED: False},
+    )
+
+
+def _note(texts: Texts) -> Config:
+    """Return a button to the place where notes are written."""
+    return {
+        "type": "button",
+        "icon": "mdi:note-edit-outline",
+        "text": texts.option("report", "note"),
+        "tap_action": {"action": "navigate", "navigation_path": _INTEGRATION},
+    }
+
+
+def _changes(
+    changes: Sequence[AppliedChange], texts: Texts, original: Original, can_undo: bool
+) -> Config:
+    """Return a list of all changes to the original, the last one comes first."""
+    lines = "\n".join(
+        f"- {date_text(item.time, texts)}: {item.title}" for item in reversed(changes)
+    )
+    cards = [_heading(texts.option("report", "applied"), "mdi:auto-fix"), _text(lines)]
+    if can_undo:
+        undo = _action(
+            "mdi:undo",
+            texts.option("report", "undo"),
+            ACTION_UNDO,
+            {ATTR_PROJECT: original.project},
+            texts.option("report", "undo_confirm", title=changes[-1].title),
+        )
+        cards.append(_buttons(undo))
+    else:
+        cards.append(_text(texts.option("report", "undo_changed")))
+    return {"type": "grid", "cards": cards}
 
 
 def _links(finding: Finding, texts: Texts, original: Original) -> list[Config]:
@@ -416,26 +515,6 @@ def _links(finding: Finding, texts: Texts, original: Original) -> list[Config]:
         }
         for path, text in list(found.items())[:_MAX_LINKS]
     ]
-
-
-def _accept(
-    finding: Finding, texts: Texts, original: Original, accepted: bool
-) -> Config:
-    """Return a button to accept a finding, or to show it again."""
-    return {
-        "type": "button",
-        "icon": "mdi:check" if accepted else "mdi:undo",
-        "text": texts.option("report", "accept" if accepted else "reopen"),
-        "tap_action": {
-            "action": "perform-action",
-            "perform_action": f"{DOMAIN}.{ACTION_ACCEPT}",
-            "data": {
-                ATTR_PROJECT: original.project,
-                ATTR_FINDING: finding.fingerprint,
-                ATTR_ACCEPTED: accepted,
-            },
-        },
-    }
 
 
 def without_tool_views(config: Config) -> Config:

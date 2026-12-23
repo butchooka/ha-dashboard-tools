@@ -12,13 +12,13 @@ from .const import CONF_TARGET, DOMAIN, LOGGER
 from .issues import async_check_versions
 from .project import (
     Project,
-    ProjectStore,
     Runtime,
     ToolsConfigEntry,
     async_remove_tool_views,
     project_subentries,
 )
 from .rules import load_rules
+from .store import ProjectStore
 
 PLATFORMS = [Platform.BUTTON, Platform.SELECT]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -57,6 +57,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ToolsConfigEntry) -> Non
                     await project.async_write()
                 except HomeAssistantError as err:
                     LOGGER.error("The new dashboard was not created: %s", err)
+            entry.async_on_unload(project.async_start())
 
     entry.async_on_unload(async_at_started(hass, started))
 

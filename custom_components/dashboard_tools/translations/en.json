@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Dashboard Tools",
-        "description": "Checks dashboards, and rebuilds them if you like: simpler, with less load, or with other cards.\n\nThe original is only read. The result always goes into a new dashboard."
+        "description": "Checks dashboards, and rebuilds them if you like: simpler, with less load, or with other cards.\n\nThe result is always a new dashboard. The original only changes if you explicitly apply a suggestion to it in the report."
       }
     }
   },
@@ -23,7 +23,7 @@
             "goal": "Goal"
           },
           "data_description": {
-            "source": "Is only read, and never changed."
+            "source": "The assistant only reads it. You can change it later in the report, one by one and after a question."
           }
         },
         "card_missing": {
@@ -92,6 +92,7 @@
           "title": "Details",
           "description": "**{title}**\n\n{answers}\n\n[Open the decisions]({decisions})\n\n[Open the report]({report})",
           "menu_options": {
+            "findings": "Findings and notes",
             "rewrite": "Calculate again",
             "finish": "Finish"
           },
@@ -109,6 +110,26 @@
           "description": "The selected findings stay as they are. They do not count any more, also in later checks of this dashboard.\n\nIf another card has the same problem, the finding appears again.",
           "data": {
             "accepted": "Accepted findings"
+          }
+        },
+        "findings": {
+          "title": "Select a finding",
+          "description": "Here you can accept and postpone findings, and write notes.",
+          "data": {
+            "finding": "Finding"
+          }
+        },
+        "finding": {
+          "title": "Edit finding",
+          "description": "{finding}",
+          "data": {
+            "state": "Status",
+            "days": "Days",
+            "note": "Note"
+          },
+          "data_description": {
+            "days": "Only for \"Postponed\". After that, the finding appears again.",
+            "note": "Appears in the report, for example why something should stay. Not for open findings."
           }
         }
       },
@@ -128,7 +149,9 @@
         "no_dashboard": "There is no dashboard with cards. Generated dashboards cannot be checked.",
         "failed": "That did not work. The log has the details.\n\n{error}",
         "rewritten": "The new dashboard is up to date.",
-        "finished": "The project is finished. The new dashboard stays."
+        "finished": "The project is finished. The new dashboard stays.",
+        "no_findings": "There are no findings.",
+        "finding_saved": "Saved. The report is up to date."
       }
     }
   },
@@ -164,6 +187,15 @@
     },
     "project_missing": {
       "message": "The project of this report does not exist any more."
+    },
+    "finding_missing": {
+      "message": "This suggestion does not exist any more. Select \"Check again\" in the report."
+    },
+    "original_changed": {
+      "message": "The original was changed just now. Please try again."
+    },
+    "undo_impossible": {
+      "message": "The last change cannot be taken back, because the view was changed since then."
     }
   },
   "issues": {
@@ -455,7 +487,7 @@
         "alerts_in_card": "The icon is only visible while there is a warning.",
         "alerts_summary": "At the top of the view with the rooms, and only visible while there is a warning.",
         "alerts_page": "A new view at the end of the dashboard with all sensors, sorted by room.",
-        "report_intro": "**Edit** opens the view of the original, ready to be changed. Headings count for the numbers of the cards. After that, choose **Check again** here. **Accept** leaves everything as it is, also for later checks."
+        "report_intro": "**Edit** opens the view of the original, ready to be changed. Headings count for the numbers of the cards. The report checks everything again on its own after you have saved.\n\n**Apply to original** makes the change immediately. **Accept** leaves everything as it is, also for later checks."
       }
     },
     "report": {
@@ -482,7 +514,7 @@
         "changed_title": "Looks different",
         "kept_title": "Unchanged",
         "kept_text": "There is no counterpart for these cards, or they are meant to stay.",
-        "accepted": "Accepted",
+        "accepted": "Accepted or postponed",
         "accept": "Accept",
         "reopen": "Show again",
         "edit": "Edit",
@@ -491,7 +523,17 @@
         "place_section": "section [number]",
         "place_card": "card [number]",
         "place_badge": "badge [number]",
-        "alternative": "Alternative"
+        "alternative": "Alternative",
+        "snooze": "Postpone [days] days",
+        "snoozed_until": "Postponed until [date]",
+        "note": "Note",
+        "apply": "Apply to original",
+        "apply_confirm": "Apply this suggestion to the original now? You can take it back here in the report.",
+        "applied": "Applied to the original",
+        "undo": "Take back the last change",
+        "undo_confirm": "Take back this change of the original? [title]",
+        "undo_changed": "The view was changed since then, so the last change cannot be taken back automatically any more.",
+        "date_format": "%Y-%m-%d"
       }
     },
     "alternative": {
@@ -505,6 +547,13 @@
         "card": "Keep the original card, or collect its entities in another view.",
         "content": "The details are still in the dialog of the entity. Add a card of their own to always see them.",
         "other": "Use a button of its own for the action, or keep the original card."
+      }
+    },
+    "finding_state": {
+      "options": {
+        "open": "Open",
+        "accepted": "Accepted",
+        "snoozed": "Postponed"
       }
     }
   },
@@ -524,6 +573,38 @@
         "accepted": {
           "name": "Accepted",
           "description": "Turn off to show the finding again."
+        },
+        "days": {
+          "name": "Days",
+          "description": "Only hides the finding for this time."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Appears next to the finding in the report."
+        }
+      }
+    },
+    "apply_finding": {
+      "name": "Apply suggestion to original",
+      "description": "Applies the suggestion of a finding to the original dashboard.",
+      "fields": {
+        "project": {
+          "name": "Project",
+          "description": "ID of the project, as in the button of the report."
+        },
+        "finding": {
+          "name": "Finding",
+          "description": "ID of the finding, as in the button of the report."
+        }
+      }
+    },
+    "undo": {
+      "name": "Take back last change",
+      "description": "Takes back the last change which a suggestion has made to the original dashboard.",
+      "fields": {
+        "project": {
+          "name": "Project",
+          "description": "ID of the project, as in the button of the report."
         }
       }
     }
