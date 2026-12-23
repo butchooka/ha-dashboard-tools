@@ -1,9 +1,17 @@
 """Build the views with which the user compares, decides, and reads the report."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
-from .const import Group
+from .const import (
+    ACTION_ACCEPT,
+    ATTR_ACCEPTED,
+    ATTR_FINDING,
+    ATTR_PROJECT,
+    DOMAIN,
+    Group,
+)
 from .convert import Result
 from .decisions import Decision, Option
 from .findings import CLEANUP, Finding
@@ -11,6 +19,7 @@ from .neutral import as_list, with_entity
 from .report import (
     conversion_notes,
     coverage,
+    finding_label,
     finding_text,
     findings_summary,
     places_text,
@@ -34,6 +43,33 @@ _GROUP_ICONS = {
     Group.LOAD: "mdi:speedometer",
     Group.SIMPLIFY: "mdi:broom",
 }
+
+
+# The preview of these does not show when they are visible later.
+_OPTION_NOTES = {
+    "in_card": "alerts_in_card",
+    "summary": "alerts_summary",
+    "page": "alerts_page",
+}
+# More links would not fit next to each other.
+_MAX_LINKS = 3
+_RESOURCES = "/config/lovelace/resources"
+
+
+@dataclass(frozen=True, slots=True)
+class Original:
+    """What the links and buttons of the report need."""
+
+    path: str
+    # Address of each view
+    views: list[str]
+    editable: bool
+    project: str
+
+    def link(self, view: int) -> str:
+        """Return the address of a view, ready to be edited if that is possible."""
+        name = self.views[view] if view < len(self.views) else "0"
+        return f"/{self.path}/{name}{'?edit=1' if self.editable else ''}"
 
 
 def _text(content: str, columns: int | str = "full") -> Config:
@@ -250,6 +286,8 @@ def _notes(
         notes.append(texts.option("board", "more_cards", count=count))
     if cards and all(_can_hide(card) for card in cards):
         notes.append(texts.option("board", "can_hide"))
+    if key := _OPTION_NOTES.get(option.key):
+        notes.append(texts.option("board", key))
     if any(card.get("card_type") == "pop-up" for card in option.cards):
         notes.append(texts.option("board", "popup"))
     if option.views:
@@ -269,30 +307,57 @@ def report_view(
     result: Result,
     texts: Texts,
     *,
-    views: int,
     entities: int,
+    original: Original,
+    accepted: Sequence[Finding] = (),
+    refresh: str | None = None,
 ) -> Config:
     """Return a view with everything the user should know."""
     sections = []
     if findings is None:
-        summary = coverage(result, views, entities, texts)
+        summary = coverage(result, len(original.views), entities, texts)
     else:
-        summary = findings_summary(findings, texts)
-    sections.append(
-        {
-            "type": "grid",
-            "cards": [
-                _heading(texts.option("board", "report"), "mdi:clipboard-text-outline"),
-                _text(summary),
-            ],
+        summary = findings_summary(findings, texts, len(accepted))
+        if findings:
+            summary += f"\n\n{texts.option('board', 'report_intro')}"
+    intro = [
+        _heading(texts.option("board", "report"), "mdi:clipboard-text-outline"),
+        _text(summary),
+    ]
+    if refresh:
+        press = {
+            "action": "perform-action",
+            "perform_action": "button.press",
+            "target": {"entity_id": refresh},
         }
-    )
+        intro.append(
+            {
+                "type": "tile",
+                "entity": refresh,
+                "name": _SHORT_NAME,
+                "tap_action": press,
+                "icon_tap_action": {"action": "none"},
+                "hide_state": True,
+                "grid_options": {"columns": "full"},
+            }
+        )
+    sections.append({"type": "grid", "cards": intro})
     for group in Group:
         items = [item for item in findings or () if item.group is group]
         if items:
-            content = "\n\n---\n\n".join(finding_text(item, texts) for item in items)
-            heading = _heading(texts.option("group", group), _GROUP_ICONS[group])
-            sections.append({"type": "grid", "cards": [heading, _text(content)]})
+            cards = [_heading(texts.option("group", group), _GROUP_ICONS[group])]
+            for item in items:
+                cards.extend(_finding(item, texts, original))
+            sections.append({"type": "grid", "cards": cards})
+    if accepted:
+        title = texts.option("report", "accepted")
+        cards = [_heading(title, "mdi:check-circle-outline")]
+        for item in accepted:
+            cards.append(_text(finding_label(item, texts)))
+            cards.append(
+                {"type": "heading", "badges": [_accept(item, texts, original, False)]}
+            )
+        sections.append({"type": "grid", "cards": cards})
     if findings is None:
         sections.extend(
             {
@@ -311,6 +376,65 @@ def report_view(
         "type": "sections",
         "max_columns": 4,
         "sections": sections,
+    }
+
+
+def _finding(finding: Finding, texts: Texts, original: Original) -> list[Config]:
+    """Return a finding with buttons to correct or to accept it."""
+    title = texts.option("finding_title", finding.key, **finding.placeholders)
+    return [
+        _heading(title.replace("`", ""), small=True),
+        _text(finding_text(finding, texts)),
+        {
+            "type": "heading",
+            "badges": [
+                *_links(finding, texts, original),
+                _accept(finding, texts, original, True),
+            ],
+        },
+    ]
+
+
+def _links(finding: Finding, texts: Texts, original: Original) -> list[Config]:
+    """Return buttons which lead to the cards of a finding."""
+    word = texts.option("report", "edit" if original.editable else "show")
+    if finding.key.startswith("resource_"):
+        found = {_RESOURCES: texts.option("report", "resources")}
+    else:
+        views = {place.index: place.view for place in finding.places}
+        single = len(views) == 1
+        found = {
+            original.link(index): word if single else f"{word}: {view}"
+            for index, view in views.items()
+        }
+    return [
+        {
+            "type": "button",
+            "icon": "mdi:pencil" if original.editable else "mdi:eye",
+            "text": text,
+            "tap_action": {"action": "navigate", "navigation_path": path},
+        }
+        for path, text in list(found.items())[:_MAX_LINKS]
+    ]
+
+
+def _accept(
+    finding: Finding, texts: Texts, original: Original, accepted: bool
+) -> Config:
+    """Return a button to accept a finding, or to show it again."""
+    return {
+        "type": "button",
+        "icon": "mdi:check" if accepted else "mdi:undo",
+        "text": texts.option("report", "accept" if accepted else "reopen"),
+        "tap_action": {
+            "action": "perform-action",
+            "perform_action": f"{DOMAIN}.{ACTION_ACCEPT}",
+            "data": {
+                ATTR_PROJECT: original.project,
+                ATTR_FINDING: finding.fingerprint,
+                ATTR_ACCEPTED: accepted,
+            },
+        },
     }
 
 

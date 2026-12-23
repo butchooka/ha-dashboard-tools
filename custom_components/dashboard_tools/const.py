@@ -9,11 +9,17 @@ LOGGER: Final = logging.getLogger(__package__)
 
 SUBENTRY_PROJECT: Final = "project"
 
+ACTION_ACCEPT: Final = "accept_finding"
+ATTR_ACCEPTED: Final = "accepted"
+ATTR_FINDING: Final = "finding"
+ATTR_PROJECT: Final = "project"
+
 CONF_ADDRESS = "address"
 CONF_CODE = "code"
 CONF_GOAL: Final = "goal"
 CONF_SOURCE: Final = "source"
 CONF_TARGET: Final = "target"
+CONF_ACCEPTED: Final = "accepted"
 
 
 class Goal(StrEnum):

@@ -2,6 +2,7 @@
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+from itertools import pairwise
 
 from .const import Group
 from .convert import Result
@@ -10,6 +11,7 @@ from .findings import Finding
 from .texts import Texts
 
 _MANY_PLACES = 4
+_CARD_KEYS = ("cards", "elements", "entities")
 
 
 def table(rows: Iterable[Sequence[str]], header: Sequence[str]) -> str:
@@ -47,6 +49,44 @@ def _place(place: Place, texts: Texts) -> str:
     return f"{place.view} > {card}{title}"
 
 
+def position(place: Place, texts: Texts) -> str:
+    """Return where to look for a card in its view, or an empty text."""
+    parts = []
+    section = numbers = None
+    path = place.path
+    for key, number in pairwise(path[2:]):
+        if not isinstance(number, int):
+            continue
+        if key == "sections":
+            section = number + 1
+        elif key == "badges":
+            return texts.option("report", "place_badge", number=str(number + 1))
+        elif key in _CARD_KEYS:
+            numbers = f"{numbers}.{number + 1}" if numbers else str(number + 1)
+    if section:
+        parts.append(texts.option("report", "place_section", number=str(section)))
+    if numbers:
+        parts.append(texts.option("report", "place_card", number=numbers))
+    return ", ".join(parts)
+
+
+def exact_places(places: Sequence[Place], texts: Texts) -> str:
+    """Return a list with every single card."""
+    lines = []
+    for place in places:
+        where = position(place, texts)
+        lines.append(f"- {_place(place, texts)}" + (f" ({where})" if where else ""))
+    return "\n".join(dict.fromkeys(lines))
+
+
+def finding_label(finding: Finding, texts: Texts) -> str:
+    """Return a finding in one line without any format, for a list to choose from."""
+    title = texts.option("finding_title", finding.key, **finding.placeholders)
+    places = places_text(finding.places, texts)
+    text = f"{texts.option('group', finding.group)}: {title}"
+    return (f"{text} – {places}" if places else text).replace("`", "")
+
+
 def finding_text(finding: Finding, texts: Texts, *, short: bool = False) -> str:
     """Return a finding with its place, its reason, and the suggestion."""
 
@@ -66,9 +106,10 @@ def finding_text(finding: Finding, texts: Texts, *, short: bool = False) -> str:
     ]
     if finding.source:
         details.append(f"[{texts.option('report', 'source')}]({finding.source})")
+    many = len(finding.places) > _MANY_PLACES
     lines = [
-        f"**{title}**",
-        f"*{places}*" if places else "",
+        # The title is the heading above.
+        f"*{places}*" if many else exact_places(finding.places, texts),
         text("reason") or "",
         f"**{texts.option('report', 'suggestion')}:** {text('fix') or ''}",
         f"**{texts.option('report', 'loss')}:** {loss}",
@@ -77,13 +118,18 @@ def finding_text(finding: Finding, texts: Texts, *, short: bool = False) -> str:
     return "\n\n".join(line for line in lines if line)
 
 
-def findings_summary(findings: Sequence[Finding], texts: Texts) -> str:
+def findings_summary(
+    findings: Sequence[Finding], texts: Texts, accepted: int = 0
+) -> str:
     """Return the number of findings of each group."""
     counts = Counter(finding.group for finding in findings)
-    if not findings:
+    if not findings and not accepted:
         return texts.option("report", "nothing_found")
+    rows = [[texts.option("group", group), str(counts[group])] for group in Group]
+    if accepted:
+        rows.append([texts.option("report", "accepted"), str(accepted)])
     return table(
-        ([texts.option("group", group), str(counts[group])] for group in Group),
+        rows,
         [texts.option("report", "findings"), texts.option("report", "count")],
     )
 
@@ -109,6 +155,7 @@ def coverage(result: Result, views: int, entities: int, texts: Texts) -> str:
             texts.option("report", "entities"),
             f"{entities - len(result.missing_entities)} / {entities}",
         ],
+        [texts.option("report", "lost_title"), str(len(result.lost))],
     ]
     return table(rows, ["", texts.option("report", "count")])
 
@@ -128,10 +175,14 @@ def conversion_notes(result: Result, texts: Texts) -> list[tuple[str, str]]:
         notes.append(("unknown", f"{intro}\n\n{listed(result.unknown)}"))
     if result.missing_entities:
         intro = texts.option("report", "missing_text")
-        names = "\n".join(f"- `{item}`" for item in result.missing_entities)
+        names = "\n".join(
+            f"- {texts.name(entity)} (`{entity}`)"
+            + (f" – {places_text(places, texts)}" if places else "")
+            for entity, places in result.missing_entities.items()
+        )
         notes.append(("missing", f"{intro}\n\n{names}"))
     if result.lost:
-        notes.append(("lost", listed(result.lost)))
+        notes.append(("lost", _losses(result.lost, texts)))
     if result.changed:
         notes.append(("changed", listed(result.changed)))
     if result.kept:
@@ -141,6 +192,23 @@ def conversion_notes(result: Result, texts: Texts) -> list[tuple[str, str]]:
         intro = texts.option("report", "kept_text")
         notes.append(("kept", f"{intro}\n\n{kept}"))
     return notes
+
+
+def _losses(lost: Mapping[str, list[Place]], texts: Texts) -> str:
+    """Return for each loss all cards which had it, and what helps instead."""
+    parts = []
+    for key, places in sorted(lost.items()):
+        name = texts.missing(key)
+        help_key = "feature" if key.startswith("feature:") else key
+        advice = texts.find("alternative", help_key) or texts.option(
+            "alternative", "other"
+        )
+        label = texts.option("report", "alternative")
+        parts.append(
+            f"**{name[:1].upper()}{name[1:]}** ({len(places)})\n\n"
+            f"{exact_places(places, texts)}\n\n*{label}:* {advice}"
+        )
+    return "\n\n".join(parts)
 
 
 def question_title(decision: Decision, texts: Texts) -> str:

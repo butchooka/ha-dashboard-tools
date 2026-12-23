@@ -1,9 +1,9 @@
 """A dashboard which is created from another one, together with all decisions."""
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import asdict, dataclass, field
-from typing import Any
+from typing import Any, override
 
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -12,7 +12,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
 from . import home
-from .board import decisions_view, report_view, without_tool_views
+from .board import Original, decisions_view, report_view, without_tool_views
 from .checks import Checker
 from .const import (
     CONF_GOAL,
@@ -33,7 +33,7 @@ from .snapshot import Snapshot
 from .texts import Texts
 from .walk import checksum, entity_ids
 
-_STORE_VERSION = 1
+_STORE_VERSION = 2
 
 
 @dataclass(slots=True)
@@ -70,6 +70,8 @@ class Analysis:
     result: Result
     # None if the dashboard is converted
     findings: list[Finding] | None
+    # Findings which the user does not want to change
+    accepted: list[Finding] = field(default_factory=list)
 
 
 async def async_analyze(
@@ -77,6 +79,7 @@ async def async_analyze(
     rules: Rules,
     data: Mapping[str, Any],
     saved: Saved,
+    accepted: Collection[str] = (),
 ) -> Analysis:
     """Read a dashboard, and calculate the new one without writing anything."""
     source_path, goal = data[CONF_SOURCE], Goal(data[CONF_GOAL])
@@ -90,17 +93,33 @@ async def async_analyze(
     snapshot = await home.async_snapshot(hass, saved.changes or None)
     paths = {"source_path": source_path, "target_path": data.get(CONF_TARGET, "")}
     if goal is not Goal.CHECK:
-        converter = Converter(rules, goal.value, snapshot, saved.choices, **paths)
+        texts = await Texts.async_create(hass)
+        converter = Converter(
+            rules,
+            goal.value,
+            snapshot,
+            saved.choices,
+            **paths,
+            alerts_title=texts.option("board", "alerts"),
+        )
         result = await hass.async_add_executor_job(converter.run, source)
         return Analysis(source, snapshot, result, None)
     templates = home.async_read_templates(hass, source)
 
     def check() -> tuple[list[Finding], Result]:
         findings = Checker(source, snapshot, rules, templates).run()
-        return findings, optimize(source, findings, snapshot, saved.choices, **paths)
+        # An accepted finding also changes nothing in the new dashboard.
+        left = [item for item in findings if item.fingerprint not in accepted]
+        return findings, optimize(source, left, snapshot, saved.choices, **paths)
 
     findings, result = await hass.async_add_executor_job(check)
-    return Analysis(source, snapshot, result, findings)
+    return Analysis(
+        source,
+        snapshot,
+        result,
+        [item for item in findings if item.fingerprint not in accepted],
+        [item for item in findings if item.fingerprint in accepted],
+    )
 
 
 class Project:
@@ -134,6 +153,11 @@ class Project:
         return Goal(self.subentry.data[CONF_GOAL])
 
     @property
+    def source(self) -> str:
+        """Return the path of the original."""
+        return str(self.subentry.data[CONF_SOURCE])
+
+    @property
     def target(self) -> str:
         """Return the path of the new dashboard."""
         return str(self.subentry.data[CONF_TARGET])
@@ -159,6 +183,18 @@ class Project:
             self.saved.choices = previous
             raise
 
+    async def async_accept(self, fingerprint: str, accepted: bool) -> None:
+        """Accept a finding or show it again, and write the new dashboard."""
+        store = self._runtime.store
+        previous = store.accepted.get(self.source, [])
+        others = [item for item in previous if item != fingerprint]
+        store.accepted[self.source] = [*others, fingerprint] if accepted else others
+        try:
+            await self.async_write()
+        except HomeAssistantError:
+            store.accepted[self.source] = previous
+            raise
+
     async def async_write(self, *, force: bool = False) -> None:
         """Create the new dashboard.
 
@@ -175,7 +211,11 @@ class Project:
             ):
                 raise self._error("target_changed")
             analysis = await async_analyze(
-                self._hass, self._rules, self.subentry.data, self.saved
+                self._hass,
+                self._rules,
+                self.subentry.data,
+                self.saved,
+                self._runtime.store.accepted.get(self.source, ()),
             )
             changed = await self._async_update_decisions(analysis.result.decisions)
             config = await self._async_build(analysis)
@@ -205,7 +245,7 @@ class Project:
         texts = await Texts.async_create(self._hass)
         result = analysis.result
         known = frozenset(analysis.snapshot.entities)
-        views = analysis.source.get("views", ())
+        entities = self._entities()
         config = {**result.config}
         # Links can contain the number of a view, so the new ones are the last ones.
         config["views"] = [
@@ -213,23 +253,33 @@ class Project:
             decisions_view(
                 result.decisions,
                 texts,
-                self._entities(),
+                entities,
                 f"/{self.target}/{_first_path(config)}",
             ),
             report_view(
                 analysis.findings,
                 result,
                 texts,
-                views=len(views),
+                accepted=analysis.accepted,
+                original=Original(
+                    self.source,
+                    [
+                        str(view.get("path") or number)
+                        for number, view in enumerate(analysis.source.get("views", ()))
+                    ],
+                    home.is_editable(self._hass, self.source),
+                    self.key,
+                ),
+                refresh=entities.get("refresh"),
                 entities=len(entity_ids(analysis.source, known) & known),
             ),
         ]
         return config
 
     def _entities(self) -> dict[str, str]:
-        """Return the entities for the decisions, and the button to finish."""
+        """Return the entities for the decisions, and the buttons."""
         registry = er.async_get(self._hass)
-        wanted = [("button", "finish")]
+        wanted = [("button", "finish"), ("button", "refresh")]
         wanted.extend(("select", item.key) for item in self.saved.decisions)
         return {
             key: entity_id
@@ -282,17 +332,37 @@ def saved_decisions(decisions: list[Decision], texts: Texts) -> list[SavedDecisi
     ]
 
 
+class _VersionedStore(Store[dict[str, Any]]):
+    """Read files of older versions, too."""
+
+    @override
+    async def _async_migrate_func(
+        self,
+        old_major_version: int,
+        old_minor_version: int,
+        old_data: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Convert the first version, which only had projects."""
+        if old_major_version > _STORE_VERSION:
+            raise NotImplementedError
+        return {"projects": old_data, "accepted": {}}
+
+
 class ProjectStore:
-    """Remember the answers of all projects."""
+    """Remember the answers of all projects, and what was accepted."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize."""
-        self._store: Store[dict[str, Any]] = Store(hass, _STORE_VERSION, DOMAIN)
+        self._store = _VersionedStore(hass, _STORE_VERSION, DOMAIN)
         self.projects: dict[str, Saved] = {}
+        # Findings by the path of their dashboard, they stay longer than a project.
+        self.accepted: dict[str, list[str]] = {}
 
     async def async_load(self) -> None:
         """Read the file."""
-        for key, data in (await self._store.async_load() or {}).items():
+        content = await self._store.async_load() or {}
+        self.accepted = content.get("accepted", {})
+        for key, data in content.get("projects", {}).items():
             decisions = [SavedDecision(**item) for item in data.pop("decisions")]
             self.projects[key] = Saved(**data, decisions=decisions)
 
@@ -303,7 +373,12 @@ class ProjectStore:
                 key: saved for key, saved in self.projects.items() if key in wanted
             }
         await self._store.async_save(
-            {key: asdict(saved) for key, saved in self.projects.items()}
+            {
+                "projects": {key: asdict(item) for key, item in self.projects.items()},
+                "accepted": {
+                    key: items for key, items in self.accepted.items() if items
+                },
+            }
         )
 
     async def async_remove(self) -> None:

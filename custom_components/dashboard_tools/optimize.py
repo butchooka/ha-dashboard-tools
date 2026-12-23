@@ -3,7 +3,7 @@
 from collections.abc import Mapping, Sequence
 
 from .convert import Result
-from .decisions import Decisions, Option
+from .decisions import Decisions, Option, places_of
 from .findings import CLEANUP, Change, Finding, apply
 from .rules import Config
 from .snapshot import Snapshot
@@ -60,7 +60,6 @@ def optimize(
     result.config = relink(apply(source, chosen), source_path, target_path)
     result.decisions = list(decisions.items.values())
     known = frozenset(snapshot.entities)
-    result.missing_entities = sorted(
-        (entity_ids(source, known) & known) - entity_ids(result.config, known)
-    )
+    missing = (entity_ids(source, known) & known) - entity_ids(result.config, known)
+    result.missing_entities = places_of(source, sorted(missing))
     return result

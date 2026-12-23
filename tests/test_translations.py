@@ -7,7 +7,11 @@ from typing import Any
 
 import pytest
 
-from custom_components.dashboard_tools.board import decisions_view, report_view
+from custom_components.dashboard_tools.board import (
+    Original,
+    decisions_view,
+    report_view,
+)
 from custom_components.dashboard_tools.checks import Checker
 from custom_components.dashboard_tools.const import (
     DOMAIN,
@@ -135,6 +139,9 @@ def test_texts_in_the_code_exist() -> None:
     assert names == options("option")
     kinds = set(re.findall(r'choose\(\s*f?"[\w{}().]+",\s*"(\w+)"', CODE))
     assert kinds | {"cleanup"} == options("question") == options("question_reason")
+    advice = options("alternative")
+    assert {"feature", "other"} < advice
+    assert advice - {"feature", "other"} <= options("missing")
     # Everything that can be missing after a conversion
     assert LOOKS | set(ACTIONS) <= options("missing")
 
@@ -145,6 +152,8 @@ def test_every_message_exists() -> None:
     quoted = set(re.findall(r'"(\w+)"', CODE))
     assert set(content["exceptions"]) <= quoted
     assert set(content["issues"]) <= quoted
+    services = (FOLDER / "services.yaml").read_text(encoding="utf-8")
+    assert set(content["services"]) == set(re.findall(r"^(\w+):", services, re.M))
     dialog = content["config_subentries"]["project"]
     assert set(re.findall(r'reason="(\w+)"', CODE)) == set(dialog["abort"])
     steps = set(re.findall(r"async def async_step_(\w+)", CODE))
@@ -168,7 +177,8 @@ def strings(content: Any) -> str:
         return "\n".join(
             strings(value)
             for key, value in content.items()
-            if key in ("content", "heading", "title", "text", "cards", "sections")
+            if key
+            in ("badges", "cards", "content", "heading", "sections", "text", "title")
         )
     if isinstance(content, list):
         return "\n".join(map(strings, content))
@@ -183,7 +193,17 @@ def test_check_without_gaps(language: str) -> None:
     findings = Checker(source, home, RULES, PROBLEM_TEMPLATES).run()
     result = optimize(source, findings, home, {})
     decisions = decisions_view(result.decisions, words, {})
-    report = report_view(findings, result, words, views=8, entities=100)
+    accepted, findings = findings[:3], findings[3:]
+    original = Original("home", ["0"] * 8, True, "project")
+    report = report_view(
+        findings,
+        result,
+        words,
+        entities=100,
+        original=original,
+        accepted=accepted,
+        refresh="button.refresh",
+    )
     own = "\n".join(
         [
             findings_list(findings, words),
@@ -220,9 +240,10 @@ def _convert(source: Config, family: str, words: Texts) -> None:
     for choices in ({}, answers):
         result = Converter(RULES, family, home, choices).run(source)
         view = decisions_view(result.decisions, words, {})
-        report = report_view(None, result, words, views=1, entities=10)
+        original = Original("home", ["home"], False, "project")
+        report = report_view(None, result, words, entities=10, original=original)
         text = strings(view) + strings(report)
-        for name in ("missing", "card", "count", "lost", "places"):
+        for name in ("missing", "card", "count", "lost", "places", "number"):
             assert f"[{name}]" not in text
         for item in result.decisions:
             assert item.kind not in question_title(item, words).split()

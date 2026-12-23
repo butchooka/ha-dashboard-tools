@@ -8,7 +8,12 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.dashboard_tools.convert import Converter, Result
-from custom_components.dashboard_tools.rooms import room_values, sensor_of
+from custom_components.dashboard_tools.rooms import (
+    alert_template,
+    alerts_of,
+    room_values,
+    sensor_of,
+)
 from custom_components.dashboard_tools.rules import Config
 from custom_components.dashboard_tools.snapshot import Area, Snapshot
 from custom_components.dashboard_tools.walk import checksum, entity_ids, walk
@@ -499,7 +504,7 @@ def test_foreign_templates() -> None:
     assert nearest["tap_action"]["navigation_path"] == "/new/kitchen"
     result = convert(board(card), "native", {decision.key: "c"})
     assert cards_of(result) == []
-    assert result.missing_entities == ["sensor.outdoor"]
+    assert list(result.missing_entities) == ["sensor.outdoor"]
 
 
 def test_template_without_entity() -> None:
@@ -844,7 +849,8 @@ def test_what_a_room_loses() -> None:
     assert losses("/api/image/1") == ["picture"]
     assert losses("/api/image/1", display_type="compact") == []
     assert losses(display_type="camera") == ["picture"]
-    assert losses(alert_classes=["smoke"]) == ["alerts"]
+    # Without a sensor there was no warning, and all others are taken over.
+    assert losses(alert_classes=["smoke"]) == []
     # Without any sensor for the power, the native card does not show it either.
     assert losses(sensor_classes=["temperature", "humidity", "power"]) == []
 
@@ -903,6 +909,166 @@ def test_room_for_bubble() -> None:
     assert mushroom.decisions[0].kind == "area"
     (card,) = cards_of(mushroom)
     assert card["secondary"].count(" · ") == 1
+
+
+WINDOWS = [
+    entity(
+        "binary_sensor.kitchen_window",
+        "off",
+        area="kitchen",
+        attributes={"device_class": "window"},
+        icon="mdi:window-closed",
+        icon_on="mdi:window-open",
+    ),
+    entity(
+        "binary_sensor.motion",
+        "off",
+        area="kitchen",
+        attributes={"device_class": "motion"},
+        icon="mdi:motion-sensor-off",
+        icon_on="mdi:motion-sensor",
+    ),
+    entity(
+        "binary_sensor.hall_door",
+        "on",
+        area="hall",
+        attributes={"device_class": "door"},
+    ),
+    # Neither of the wanted kind nor a part of the dashboard
+    entity(
+        "binary_sensor.plug",
+        "on",
+        area="kitchen",
+        attributes={"device_class": "plug"},
+    ),
+]
+WITH_ALERTS = {"type": "area", "area": "kitchen", "alert_classes": ["motion", "window"]}
+HALL = {"type": "area", "area": "hall", "alert_classes": ["door", "smoke"]}
+
+
+def alerts(
+    source: Config, family: str, choices: dict[str, str] | None = None
+) -> Result:
+    """Convert rooms with warnings."""
+    areas = {**AREAS, "hall": Area("hall", "Hall")}
+    home = snapshot([*HOME, *WINDOWS], source, areas=areas)
+    converter = Converter(
+        RULES, family, home, choices or {}, source_path="old", target_path="new"
+    )
+    return converter.run(source)
+
+
+def test_warnings_on_the_card_of_a_room() -> None:
+    """Test that open windows and motion stay visible, and the way back."""
+    source = board(WITH_ALERTS, HALL)
+    result = alerts(source, "mushroom")
+    assert [item.kind for item in result.decisions] == ["area", "alerts"]
+    assert not result.lost
+    assert result.decisions[1].placeholders == {"card": "Mushroom"}
+    kitchen, hall = cards_of(result)
+    assert kitchen["badge_icon"] == (
+        "{% if is_state('binary_sensor.motion', 'on') %}mdi:motion-sensor"
+        "{% elif is_state('binary_sensor.kitchen_window', 'on') %}mdi:window-open"
+        "{% endif %}"
+    )
+    assert "hall_door" in hall["badge_icon"]
+    back = alerts(result.config, "native")
+    assert [card["alert_classes"] for card in cards_of(back)] == [
+        ["motion", "window"],
+        ["door"],
+    ]
+    assert not back.changed
+
+    result = alerts(source, "bubble")
+    buttons = [card for card in cards_of(result) if card["card_type"] == "button"]
+    motion, window = buttons[0]["sub_button"]["main"]
+    assert window == {
+        "entity": "binary_sensor.kitchen_window",
+        "icon": "mdi:window-open",
+        "visibility": [
+            {
+                "condition": "state",
+                "entity": "binary_sensor.kitchen_window",
+                "state": "on",
+            }
+        ],
+    }
+    assert motion["entity"] == "binary_sensor.motion"
+    popup = cards_of(result)[1]
+    assert "binary_sensor.kitchen_window" in entity_ids(popup)
+    for family, key in (("native", "alert_classes"), ("mushroom", "badge_icon")):
+        back = alerts(result.config, family)
+        rooms = [card for card in cards_of(back) if card.get("area")]
+        assert [card["area"] for card in rooms] == ["kitchen", "hall"]
+        assert all(key in card for card in rooms)
+        assert not back.lost
+
+
+async def test_template_of_a_warning(hass: HomeAssistant) -> None:
+    """Test that the first active warning is shown, and nothing without one."""
+    template = Template(alert_template(WINDOWS[:2]), hass)
+    names = [sensor.entity_id for sensor in WINDOWS[:2]]
+    assert alerts_of(template.template) == names
+    assert alerts_of("{{ 'mdi:home' }}") == alerts_of(None) == []
+    for name in names:
+        hass.states.async_set(name, "off")
+    assert template.async_render() == ""
+    hass.states.async_set(names[1], "on")
+    assert template.async_render() == "mdi:motion-sensor"
+    hass.states.async_set(names[0], "on")
+    assert template.async_render() == "mdi:window-open"
+
+
+@pytest.mark.parametrize("family", ["mushroom", "bubble"])
+@pytest.mark.parametrize("layout", ["sections", "cards"])
+def test_warnings_above_the_rooms(family: str, layout: str) -> None:
+    """Test the summary, which is only visible while there is something."""
+    source = board(WITH_ALERTS, HALL)
+    if layout == "cards":
+        source = {"views": [{"title": "Home", "cards": [WITH_ALERTS, HALL]}]}
+    result = alerts(source, family, {"alerts": "b"})
+    view = result.config["views"][0]
+    box = view["sections"][0] if layout == "sections" else view["cards"][0]
+    wanted = {sensor.entity_id for sensor in WINDOWS[:3]}
+    assert entity_ids(box["cards"][1:]) == wanted
+    (condition,) = box["visibility"]
+    assert condition["condition"] == "or"
+    assert {item["entity"] for item in condition["conditions"]} == wanted
+    names = [card.get("name") or card.get("primary") for card in box["cards"][1:]]
+    assert any(name and "Kitchen: Motion" in str(name) for name in names)
+    assert not any("badge_icon" in node.config for node in walk({"views": [view]}))
+    assert len(result.config["views"]) == 1
+
+
+@pytest.mark.parametrize("family", ["mushroom", "bubble"])
+def test_warnings_on_a_page(family: str) -> None:
+    """Test the view with all sensors, also if its address is already used."""
+    source = board(WITH_ALERTS, HALL)
+    source["views"].append({"title": "Other", "path": "alerts", "cards": []})
+    result = alerts(source, family, {"alerts": "c"})
+    page = result.config["views"][-1]
+    assert page["path"] == "room-alerts"
+    assert [len(section["cards"]) for section in page["sections"]] == [3, 2]
+    assert not any("visibility" in node.config for node in walk({"views": [page]}))
+    decision = result.decisions[-1]
+    assert all(option.cards for option in decision.options)
+
+
+def test_no_question_without_a_loss() -> None:
+    """Test that rooms which keep their native card need no answer."""
+    result = alerts(board(WITH_ALERTS), "mushroom", {"area": "b"})
+    assert [item.kind for item in result.decisions] == ["area"]
+    result = alerts(board({**HALL, "alert_classes": ["smoke"]}), "bubble")
+    assert [item.kind for item in result.decisions] == ["area"]
+
+
+def test_other_small_buttons_of_a_room() -> None:
+    """Test that they do not disappear without a note."""
+    (button, *_) = cards_of(alerts(board(WITH_ALERTS), "bubble"))
+    button["sub_button"]["main"].append({"entity": "light.kitchen"})
+    result = alerts(board(button), "native")
+    assert list(result.lost) == ["buttons"]
+    assert cards_of(result)[0]["alert_classes"] == ["motion", "window"]
 
 
 ROOM = [
@@ -990,6 +1156,6 @@ def test_everything_is_in_the_result_or_in_the_report(family: str) -> None:
     assert [view["title"] for view in result.config["views"]] == ["Home", "Kitchen"]
     lost = entity_ids(source) - entity_ids(result.config)
     # Only mentioned to be left out, so nobody misses it. It is in the report anyway.
-    assert sorted(lost) == result.missing_entities == ["switch.kettle"]
+    assert sorted(lost) == list(result.missing_entities) == ["switch.kettle"]
     kept = [node.type for node in walk(result.config) if node.type == "tile"]
     assert len(kept) == result.kept.get("tile", 0)

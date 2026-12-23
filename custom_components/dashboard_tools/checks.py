@@ -28,7 +28,7 @@ from .lists import native_list, title_of
 from .neutral import as_list
 from .rules import CardRule, Config, Deprecation, Rules, is_since
 from .snapshot import Entity, Resource, Snapshot
-from .walk import Node, Path, checksum, entity_ids, strings, walk
+from .walk import Node, Path, checksum, entity_ids, own, strings, walk
 
 FILTER = "custom:auto-entities"
 _FLOORPLAN = "custom:floorplan-card"
@@ -266,7 +266,7 @@ class Checker:
             return
         found: dict[str, list[Node]] = {}
         for node in self._nodes:
-            content = _own(node.config)
+            content = own(node.config)
             if node.type == FILTER:
                 # There is another check for filters without a match.
                 content.pop("filter", None)
@@ -386,7 +386,7 @@ class Checker:
         """Find different entities which look the same to the user."""
         groups: dict[tuple[str, frozenset[str]], dict[str, list[Node]]] = {}
         for node in self._nodes:
-            for entity_id in _entities(node, own=True):
+            for entity_id in _entities(node, only_own=True):
                 entity = self.snapshot.entities.get(entity_id)
                 if entity is None or entity.domain not in _CONTROLLED:
                     continue
@@ -416,7 +416,9 @@ class Checker:
 
     def _offline(self) -> Iterator[Finding]:
         """Find devices which do not report anything."""
-        used = {entity for node in self._nodes for entity in _entities(node, own=True)}
+        used = {
+            entity for node in self._nodes for entity in _entities(node, only_own=True)
+        }
         for selection in self._selections.values():
             used |= set(selection.current)
         devices: dict[str, list[Entity]] = {}
@@ -593,7 +595,7 @@ class Checker:
     def _templates(self) -> Iterator[Finding]:
         """Find templates which are calculated very often."""
         for node in self._nodes:
-            for path, text in strings(_own(node.config)):
+            for path, text in strings(own(node.config)):
                 use = self.templates.get(text)
                 if use is None or len(use.entities) <= _MANY_ENTITIES:
                     continue
@@ -620,7 +622,7 @@ class Checker:
                 continue
             if node.type != "history-graph" and (rule is None or not rule.history):
                 continue
-            entities = sorted(_entities(node, own=True))
+            entities = sorted(_entities(node, only_own=True))
             statistics = entities and all(
                 self.snapshot.attributes(entity).get("state_class")
                 for entity in entities
@@ -1079,18 +1081,9 @@ class Checker:
 # Reading cards
 
 
-def _own(config: Config) -> Config:
-    """Return a card without the cards inside of it."""
-    return {
-        key: value
-        for key, value in config.items()
-        if key not in ("cards", "card", "else", "tabs")
-    }
-
-
-def _entities(node: Node, *, own: bool = False) -> set[str]:
+def _entities(node: Node, *, only_own: bool = False) -> set[str]:
     """Return all entities of a card."""
-    return entity_ids(_own(node.config) if own else node.config)
+    return entity_ids(own(node.config) if only_own else node.config)
 
 
 def _in_list(config: Config, entity: str) -> bool:
@@ -1147,7 +1140,7 @@ def _count_key(node: Node, item: Deprecation) -> int:
             return (item.key in content) + sum(map(count, content.values()))
         return sum(map(count, content)) if isinstance(content, list) else 0
 
-    return count(_own(node.config))
+    return count(own(node.config))
 
 
 def _state_rules(content: Any) -> Iterator[tuple[list[str], set[str]]]:

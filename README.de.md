@@ -12,7 +12,9 @@ Die Dashboard-Werkzeuge prüfen Dashboards auf Fehler, Last und veraltete Einste
 - **Umwandeln:** zwischen nativen Karten, Mushroom und Bubble Card in jede Richtung. Entitäten, Namen, Bedienelemente, Aktionen, Sichtbarkeit und Layout bleiben gleich.
 - **Entscheiden mit echten Karten:** Gibt es kein genaues Gegenstück, stehen die Möglichkeiten A, B und C mit den eigenen Entitäten nebeneinander. Das neue Dashboard folgt der Auswahl sofort.
 - **Pop-ups:** Mit Bubble Card kann sich die Ansicht eines Raums als Pop-up öffnen.
-- **Nichts verschwindet stillschweigend:** Der Bericht nennt alles, was fehlt, anders aussieht oder unbekannt ist.
+- **Nichts verschwindet stillschweigend:** Der Bericht nennt alles, was fehlt, anders aussieht oder unbekannt ist. Zu jeder entfallenen Funktion stehen die betroffenen Karten und eine Alternative.
+- **Raummeldungen bleiben:** Offene Fenster und Bewegung einer Bereichskarte stehen auch bei Mushroom und Bubble Card in der Raumkarte, auf Wunsch gesammelt oben oder in einer eigenen Ansicht.
+- **Befunde bearbeiten oder akzeptieren:** Jeder Befund im Bericht führt mit einem Knopf zur passenden Ansicht im Bearbeitungsmodus. Akzeptierte Befunde zählen nicht mehr, auch nicht bei späteren Prüfungen.
 - **Links** führen in das neue Dashboard statt in das alte.
 - Entscheidungen und Bericht bestehen nur aus nativen Karten, die Einrichtung läuft vollständig über die Oberfläche. Deutsch und Englisch.
 
@@ -42,7 +44,7 @@ Die Dashboard-Werkzeuge prüfen Dashboards auf Fehler, Last und veraltete Einste
 1. **Einstellungen** > **Dashboards** > **Dashboard hinzufügen** öffnen und ein **Neues Dashboard von Grund auf** anlegen. Keine Karten hinzufügen, die Überschrift von Home Assistant stört nicht.
 2. **Einstellungen** > **Geräte & Dienste** > **Integration hinzufügen** öffnen und **Dashboard-Werkzeuge** wählen. Das erste Projekt beginnt direkt danach. Für alle weiteren die Integration öffnen und **Dashboard prüfen oder umwandeln** wählen.
 3. Dashboard und Ziel wählen. Eine Prüfung zählt zusätzlich 30 Sekunden lang Zustandsänderungen, um die Last zu messen.
-4. Das Ergebnis ansehen und **Neues Dashboard erstellen** wählen.
+4. Das Ergebnis ansehen und **Neues Dashboard erstellen** wählen. Mit **Befunde akzeptieren** geht eine Prüfung auch ganz ohne neues Dashboard.
 5. Das neue Dashboard hat am Ende zwei zusätzliche Ansichten: **Entscheidungen** und **Bericht**. Die Fragen beantworten, alles andere im Dashboard ändert sich sofort mit.
 6. **Abschließen** wählen. Das entfernt beide Ansichten und das Projekt, das neue Dashboard bleibt.
 
@@ -51,6 +53,16 @@ Die Dashboard-Werkzeuge prüfen Dashboards auf Fehler, Last und veraltete Einste
 Die Karten unter **Entscheidungen** sind echt, Bedienen schaltet also die eigenen Geräte.
 
 Wird das neue Dashboard vor dem Abschluss von Hand geändert, überschreibt es die Integration nicht mehr. Mit dem aktuellen Stand des Originals neu beginnen: beim Projekt das Zahnrad und dann **Neu berechnen** wählen.
+
+### Befunde abarbeiten
+
+![Bericht mit Knöpfen zum Bearbeiten und Akzeptieren](docs/images/report.de.png)
+
+- **Bearbeiten** öffnet die Ansicht des Originals direkt im Bearbeitungsmodus. Der Bericht nennt Abschnitt und Karte, Überschriften zählen mit.
+- **Neu prüfen** liest das Original danach erneut. Erledigte Befunde verschwinden. Die Last wird dabei nicht neu gemessen, das macht **Neu berechnen** beim Projekt.
+- **Akzeptieren** lässt alles, wie es ist, auch im neuen Dashboard. **Wieder anzeigen** macht das rückgängig. Kommt eine weitere Karte mit demselben Problem dazu, erscheint der Befund wieder.
+
+Akzeptieren können nur Administratoren. Akzeptierte Befunde gelten je Dashboard und bleiben, bis die Integration entfernt wird.
 
 ### YAML zum Kopieren
 
@@ -97,12 +109,15 @@ Auch Karten in Stapeln, bedingten Karten und Filterkarten werden umgewandelt.
 | Ein Bedienelement oder eine Aktion hat kein Gegenstück | Ohne diese Funktion, mit Zusatzkarte oder die Originalkarte |
 | Ein Template berechnet den Inhalt | Die Originalkarte, die ähnlichste Karte oder weglassen |
 | Bereichskarte | Eine Karte, ein Pop-up oder die Originalkarte, eine Unteransicht |
+| Meldungen einer Bereichskarte, zum Beispiel offene Fenster | In der Raumkarte, als Übersicht über den Räumen oder in einer eigenen Ansicht |
 
 Gleiche Fälle werden gemeinsam entschieden, zum Beispiel für alle Räume.
 
 ## Bekannte Einschränkungen
 
 - Automatisch erzeugte Dashboards lassen sich nicht prüfen oder umwandeln. Dashboards aus YAML-Dateien können nur das Original sein.
+- Bei Mushroom zeigt die Raumkarte immer nur die erste Meldung, wie die kompakte Bereichskarte. Bubble Card zeigt alle.
+- Neue Sensoren eines Raums erscheinen erst nach **Neu prüfen**, die Bereichskarte findet sie von selbst.
 - Karten anderer Projekte bleiben, wie sie sind. Von [button-card](https://github.com/custom-cards/button-card) werden nur einfache Karten ohne Templates umgewandelt.
 - Eigene Stile, zum Beispiel mit `card_mod`, werden nicht übernommen. Der Bericht nennt sie.
 - Die Last ist eine Stichprobe von 30 Sekunden und zu anderen Tageszeiten anders.

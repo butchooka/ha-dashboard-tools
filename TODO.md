@@ -11,12 +11,17 @@
 - Test in einer echten Instanz: erst eine Prüfung, dann eine Umwandlung nach Mushroom, danach nach Bubble Card
 - Nach dem Update auf Home Assistant 2027.1 die Regeln in `rules/native.json` anpassen: Kacheln bekommen `primary` und `secondary`, Badges `label` und `content`
 - Nach dem Test: Version 0.1.0 mit Datum in beide Changelogs eintragen und als GitHub-Release veröffentlichen
+- Englisches Bildschirmfoto vom Bericht ergänzen (`docs/images/report.en.png`), die deutsche Fassung ist da
+- `hassfest` erneut laufen lassen, seit dem letzten Lauf kam die Aktion `accept_finding` dazu
 - Auf GitHub Beschreibung und Topics setzen, damit die Marketplace-Prüfung besteht
 
 ## Ideen
 
 - button-card mit Vorlagen und Zuständen besser lesen
-- Warnungen einer Bereichskarte, zum Beispiel offene Fenster, auch in Mushroom und Bubble Card anzeigen
+- Nach dem Speichern des Originals von selbst neu prüfen, statt **Neu prüfen** zu wählen
+- Einzelne Vorschläge auf Wunsch direkt im Original anwenden, mit Sicherung und Rückgängig. Bisher wird das Original nie geändert
+- Befunde zurückstellen („in 30 Tagen erinnern“) und Akzeptieren mit Notiz
+- Vor **Abschließen** alle offenen Verluste noch einmal bestätigen lassen
 - Mindestversionen der installierten Karten mit Home Assistant vergleichen
 - Aufwendige Templates auf Wunsch direkt als Helfer anlegen
 - Fußleiste von Bubble Card als Navigation zwischen den Ansichten vorschlagen

@@ -14,7 +14,7 @@ from custom_components.dashboard_tools.walk import walk
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import CoreState, HomeAssistant, State
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from .common import (
@@ -327,3 +327,145 @@ async def test_two_projects(hass: HomeAssistant, client: MockHAClientWebSocket) 
     second = await read_dashboard(hass, "example-second")
     assert "custom:mushroom-light-card" in types(first)
     assert types(second) == types(HOME)
+
+
+# The report of a check
+
+
+def with_problems() -> Config:
+    """Return the dashboard with two findings: a fixed color, and a lost entity."""
+    source = deepcopy(HOME)
+    cards = source["views"][0]["sections"][0]["cards"]
+    cards[2]["color"] = "red"
+    cards.append({"type": "tile", "entity": "light.gone"})
+    return source
+
+
+def buttons(config: Config, icon: str) -> dict[str, Config]:
+    """Return what the buttons in the report do, by the heading above them."""
+    result, title = {}, ""
+    for section in view(config, REPORT_PATH)["sections"]:
+        for card in section["cards"]:
+            title = card.get("heading") or title
+            for badge in card.get("badges", ()):
+                if badge["icon"] == icon:
+                    result[title] = badge["tap_action"]
+    return result
+
+
+async def press(hass: HomeAssistant, action: Config) -> None:
+    """Do what a button in the report does."""
+    domain, _, name = action["perform_action"].partition(".")
+    await hass.services.async_call(domain, name, action["data"], blocking=True)
+    await hass.async_block_till_done()
+
+
+async def test_accept_a_finding(
+    hass: HomeAssistant, client: MockHAClientWebSocket
+) -> None:
+    """Test the buttons to edit, to accept, and to show a finding again."""
+    source = with_problems()
+    await save_dashboard(client, SOURCE, source)
+    entry = await create_project(hass, client, "check")
+    new = await read_dashboard(hass, TARGET)
+    missing = "Missing entity: light.gone"
+    edit = buttons(new, "mdi:pencil")[missing]
+    assert edit["navigation_path"] == f"/{SOURCE}/home?edit=1"
+    assert "section 1, card 7" in str(view(new, REPORT_PATH))
+    assert "light.gone" not in str(view(new, "home"))
+
+    await press(hass, buttons(new, "mdi:check")[missing])
+    new = await read_dashboard(hass, TARGET)
+    assert missing not in buttons(new, "mdi:check")
+    assert "| Accepted | 1 |" in str(view(new, REPORT_PATH))
+    # Everything stays as it is, and there is nothing to decide any more.
+    assert "light.gone" in str(view(new, "home"))
+    assert not any("light.gone" in state.name for state in hass.states.async_all())
+
+    # It is also accepted for the next project.
+    subentry = next(iter(entry.subentries.values()))
+    hass.config_entries.async_remove_subentry(entry, subentry.subentry_id)
+    await hass.async_block_till_done()
+    await save_dashboard(client, TARGET, {"views": []})
+    await create_project(hass, client, "check", entry)
+    new = await read_dashboard(hass, TARGET)
+    assert "| Accepted | 1 |" in str(view(new, REPORT_PATH))
+    await press(hass, buttons(new, "mdi:undo")["Accepted"])
+    new = await read_dashboard(hass, TARGET)
+    assert missing in buttons(new, "mdi:check")
+    assert await read_dashboard(hass, SOURCE) == source
+
+
+async def test_accept_without_success(
+    hass: HomeAssistant, client: MockHAClientWebSocket
+) -> None:
+    """Test that nothing is accepted if the report cannot show it."""
+    await save_dashboard(client, SOURCE, with_problems())
+    entry = await create_project(hass, client, "check")
+    new = await read_dashboard(hass, TARGET)
+    action = next(iter(buttons(new, "mdi:check").values()))
+    new["views"][0]["title"] = "My own title"
+    await save_dashboard(client, TARGET, new)
+    with pytest.raises(HomeAssistantError):
+        await press(hass, action)
+    assert not entry.runtime_data.store.accepted[SOURCE]
+    action["data"]["project"] = "other"
+    with pytest.raises(ServiceValidationError):
+        await press(hass, action)
+
+
+async def test_check_again(hass: HomeAssistant, client: MockHAClientWebSocket) -> None:
+    """Test the button after a correction in the original."""
+    await save_dashboard(client, SOURCE, with_problems())
+    await create_project(hass, client, "check")
+    new = await read_dashboard(hass, TARGET)
+    assert "Missing entity: light.gone" in buttons(new, "mdi:check")
+    await save_dashboard(client, SOURCE, HOME)
+    tiles = view(new, REPORT_PATH)["sections"][0]["cards"]
+    action = tiles[-1]["tap_action"]
+    await hass.services.async_call("button", "press", action["target"], blocking=True)
+    await hass.async_block_till_done()
+    new = await read_dashboard(hass, TARGET)
+    assert "Missing entity: light.gone" not in buttons(new, "mdi:check")
+
+
+async def test_accept_in_the_dialog(
+    hass: HomeAssistant, client: MockHAClientWebSocket
+) -> None:
+    """Test that a check is also possible without a new dashboard."""
+    await save_dashboard(client, SOURCE, with_problems())
+    assistant = Assistant(hass, await setup_entry(hass))
+    await assistant.start({"source": SOURCE, "goal": "check"}, "accept")
+    options = assistant.options("accepted")
+    label = "Errors: Missing entity: light.gone – Home > tile "
+    chosen = next(item for item in options if item["label"].startswith(label))
+    await assistant.submit({"accepted": [chosen["value"]]})
+    assert assistant.result["step_id"] == "result"
+    assert "| Accepted | 1 |" in assistant.texts["summary"]
+    assert "light.gone" not in assistant.texts["details"]
+    # The YAML to copy leaves it as it is, too.
+    await assistant.submit("yaml", {"address": "example-copy"})
+    schema = assistant.result["data_schema"].schema
+    (code,) = [key.description["suggested_value"] for key in schema]
+    assert "light.gone" in str(code)
+    await assistant.submit({})
+    await assistant.submit("accept", {"accepted": [item["value"] for item in options]})
+    assert "target" not in assistant.result["menu_options"]
+    await assistant.submit("accept", {"accepted": []})
+    assert "Accepted" not in assistant.texts["summary"]
+
+
+async def test_file_of_the_first_version(
+    hass: HomeAssistant,
+    client: MockHAClientWebSocket,
+    hass_storage: dict[str, Any],
+) -> None:
+    """Test that answers from before the accepted findings are not lost."""
+    entry = await create_project(hass, client)
+    await choose(hass, decisions(hass)["Area card"], "b")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    file = hass_storage[DOMAIN]
+    hass_storage[DOMAIN] = {**file, "version": 1, "data": file["data"]["projects"]}
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert decisions(hass)["Area card"].state == "b"

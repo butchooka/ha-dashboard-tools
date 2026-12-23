@@ -15,6 +15,10 @@ First version for testing, planned as 0.1.0.
 - New dashboard with the suggestions, the original is only read
 - As an alternative, YAML to copy into a dashboard of your own
 - Decisions with the options A, B, and C as real cards, and a report with everything that is different
+- Warnings of rooms, such as open windows and motion, on the cards of Mushroom and Bubble Card, as a summary, or in a view of their own
+- All lost functions with the affected cards and an alternative, already before the new dashboard is created
+- Buttons in the report to edit a finding in the original, to accept it, and to check again
+- Accepted findings stay accepted in later checks
 - Pop-ups for rooms with Bubble Card, and subviews from pop-ups on the way back
 - Rules for the cards in files of their own, with the versions they are made for, and a hint if an installed card is newer
 - English and German

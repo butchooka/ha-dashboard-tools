@@ -40,7 +40,8 @@
             "target": "Create a new dashboard",
             "yaml": "Show YAML to copy",
             "details": "Show details",
-            "user": "Other selection"
+            "user": "Other selection",
+            "accept": "Accept findings"
           },
           "menu_option_descriptions": {
             "target": "With all recommendations, to compare and decide",
@@ -102,6 +103,13 @@
         "finish": {
           "title": "Finish the project",
           "description": "The views **Decisions** and **Report** and this project are removed. Everything else in the new dashboard stays."
+        },
+        "accept": {
+          "title": "Accept findings",
+          "description": "The selected findings stay as they are. They do not count any more, also in later checks of this dashboard.\n\nIf another card has the same problem, the finding appears again.",
+          "data": {
+            "accepted": "Accepted findings"
+          }
         }
       },
       "progress": {
@@ -128,6 +136,9 @@
     "button": {
       "finish": {
         "name": "Finish"
+      },
+      "refresh": {
+        "name": "Check again"
       }
     },
     "select": {
@@ -150,6 +161,9 @@
     },
     "target_changed": {
       "message": "The new dashboard {dashboard} was changed by hand. To overwrite it, select \"Calculate again\" for the project."
+    },
+    "project_missing": {
+      "message": "The project of this report does not exist any more."
     }
   },
   "issues": {
@@ -357,7 +371,8 @@
         "heading_badges": "Heading with badges",
         "badges": "Badges of the view",
         "list": "List: [card]",
-        "area": "Area card"
+        "area": "Area card",
+        "alerts": "Warnings of the rooms"
       }
     },
     "question_reason": {
@@ -368,7 +383,8 @@
         "heading_badges": "A Mushroom title cannot contain badges.",
         "badges": "[card] has no badges, but a bar with small buttons.",
         "list": "A list with several entities can stay, or become single cards.",
-        "area": "[card] has no card for a complete area."
+        "area": "[card] has no card for a complete area.",
+        "alerts": "Area cards show open windows and motion, for example. [card] can do that too, or the warnings go to one common place."
       }
     },
     "option": {
@@ -383,12 +399,14 @@
         "nearest": "Most similar card",
         "omit": "Leave out",
         "bar": "Bar",
-        "single": "Single cards"
+        "single": "Single cards",
+        "in_card": "On the room card",
+        "summary": "Summary",
+        "page": "Own view"
       }
     },
     "missing": {
       "options": {
-        "alerts": "alerts of the area",
         "values": "other values of the area",
         "picture": "picture",
         "badges": "badges",
@@ -432,7 +450,12 @@
         "whole_view": "Changes the whole view.",
         "more_cards": "And [count] more cards.",
         "popup": "The content opens in the new dashboard.",
-        "subview": "The card leads to a new subview."
+        "subview": "The card leads to a new subview.",
+        "alerts": "Warnings",
+        "alerts_in_card": "The icon is only visible while there is a warning.",
+        "alerts_summary": "At the top of the view with the rooms, and only visible while there is a warning.",
+        "alerts_page": "A new view at the end of the dashboard with all sensors, sorted by room.",
+        "report_intro": "**Edit** opens the view of the original, ready to be changed. Headings count for the numbers of the cards. After that, choose **Check again** here. **Accept** leaves everything as it is, also for later checks."
       }
     },
     "report": {
@@ -458,7 +481,50 @@
         "lost_title": "Missing functions",
         "changed_title": "Looks different",
         "kept_title": "Unchanged",
-        "kept_text": "There is no counterpart for these cards, or they are meant to stay."
+        "kept_text": "There is no counterpart for these cards, or they are meant to stay.",
+        "accepted": "Accepted",
+        "accept": "Accept",
+        "reopen": "Show again",
+        "edit": "Edit",
+        "show": "View",
+        "resources": "Resources",
+        "place_section": "section [number]",
+        "place_card": "card [number]",
+        "place_badge": "badge [number]",
+        "alternative": "Alternative"
+      }
+    },
+    "alternative": {
+      "options": {
+        "feature": "Choose **With an additional card** under **Decisions** if it is offered. Or tap the entity, its dialog has all controls.",
+        "values": "Add a card for the device itself, for example for the heating. It shows the value.",
+        "picture": "Put the picture above the room as a card of its own, or keep the original card.",
+        "badges": "Choose **With an additional card**, then the badges are below.",
+        "buttons": "Choose **With an additional card** if it is offered. Or add a card for each button.",
+        "template": "Create a template helper with the content. After that, every card can show it as a normal entity.",
+        "card": "Keep the original card, or collect its entities in another view.",
+        "content": "The details are still in the dialog of the entity. Add a card of their own to always see them.",
+        "other": "Use a button of its own for the action, or keep the original card."
+      }
+    }
+  },
+  "services": {
+    "accept_finding": {
+      "name": "Accept finding",
+      "description": "Leaves a finding of a check as it is, or shows it again. The buttons in the report use this action.",
+      "fields": {
+        "project": {
+          "name": "Project",
+          "description": "ID of the project, as in the button of the report."
+        },
+        "finding": {
+          "name": "Finding",
+          "description": "ID of the finding, as in the button of the report."
+        },
+        "accepted": {
+          "name": "Accepted",
+          "description": "Turn off to show the finding again."
+        }
       }
     }
   }

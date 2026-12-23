@@ -3,8 +3,9 @@
 from typing import override
 
 from homeassistant.components.select import SelectEntity
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .entity import ProjectEntity
@@ -19,7 +20,16 @@ async def async_setup_entry(
     entry: ToolsConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Add the decisions of all projects."""
+    """Add the decisions of all projects, and remove the ones nobody asks any more."""
+    registry = er.async_get(hass)
+    wanted = {
+        f"{project.key}_{decision.key}"
+        for project in entry.runtime_data.projects.values()
+        for decision in project.saved.decisions
+    }
+    for item in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if item.domain == Platform.SELECT and item.unique_id not in wanted:
+            registry.async_remove(item.entity_id)
     for key, project in entry.runtime_data.projects.items():
         async_add_entities(
             (

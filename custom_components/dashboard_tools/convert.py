@@ -7,7 +7,8 @@ from typing import Any
 
 from homeassistant.util import slugify
 
-from .decisions import Decision, Decisions, Option, Place
+from .const import Letter
+from .decisions import Decision, Decisions, Option, Place, places_of
 from .neutral import (
     SEPARATOR,
     Item,
@@ -19,7 +20,14 @@ from .neutral import (
     sub_buttons,
     write,
 )
-from .rooms import room_values, sensor_of
+from .rooms import (
+    alert_icon,
+    alert_template,
+    alerts_of,
+    room_alerts,
+    room_values,
+    sensor_of,
+)
 from .rules import CardRule, Config, Rules
 from .small import READ, WRITE, WRITE_VIEW_BADGE, read_view_badge
 from .snapshot import Entity, Snapshot
@@ -71,7 +79,8 @@ class Result:
     lost: dict[str, list[Place]] = field(default_factory=dict)
     changed: dict[str, list[Place]] = field(default_factory=dict)
     unknown: dict[str, list[Place]] = field(default_factory=dict)
-    missing_entities: list[str] = field(default_factory=list)
+    # Entities which are not there any more, and the cards which had them
+    missing_entities: dict[str, list[Place]] = field(default_factory=dict)
 
 
 class Converter:
@@ -86,8 +95,9 @@ class Converter:
         *,
         source_path: str = "",
         target_path: str = "",
+        alerts_title: str = "Alerts",
     ) -> None:
-        """Initialize."""
+        """Initialize. The title belongs to the warnings of all rooms."""
         self._rules = rules
         self._family = family
         self._snapshot = snapshot
@@ -98,6 +108,10 @@ class Converter:
         self._new_views: list[Config] = []
         self._links: dict[str, str] = {}
         self._result = Result()
+        self._alerts_title = alerts_title
+        # Warnings of the rooms, by the view with the cards for these rooms
+        self._alerts: dict[int, dict[str, Entity]] = {}
+        self._alerts_shown = ""
 
     def run(self, source: Config) -> Result:
         """Convert a dashboard."""
@@ -106,13 +120,15 @@ class Converter:
             view for view in self._source.get("views", ()) if isinstance(view, dict)
         ]
         views = [self._view(view, index) for index, view in enumerate(self._views)]
+        self._show_alerts(views)
         config = {**self._source, "views": [*views, *self._new_views]}
         self._result.config = relink(config, *self._paths, self._links)
         self._result.decisions = list(self._decisions.items.values())
         known = frozenset(self._snapshot.entities)
-        self._result.missing_entities = sorted(
-            (entity_ids(source, known) & known) - entity_ids(self._result.config, known)
+        missing = (entity_ids(source, known) & known) - entity_ids(
+            self._result.config, known
         )
+        self._result.missing_entities = places_of(source, sorted(missing))
         return self._result
 
     # Views
@@ -749,16 +765,34 @@ class Converter:
             entity.area if (entity := self._snapshot.entities.get(name or "")) else None
             for name in sensors
         }
+        if not item.entity and not content:
+            areas = self._areas_with_alerts(item)
         if item.entity or len(areas) != 1 or not (area := areas.pop()):
             return item
         values = {key: item.values[key] for key in item.values if key != "content"}
         values |= {"area": area, "text": SEPARATOR.join(content)}
         return replace(item, kind="area", values=values)
 
+    def _areas_with_alerts(self, item: Item) -> set[str | None]:
+        """Return the room of a button which only shows warnings, and has its name."""
+        found = {
+            entity.area
+            for button in item.values.get("buttons", ())
+            if _is_alert(button)
+            and (entity := self._snapshot.entities.get(button["entity"]))
+        }
+        return {
+            area_id
+            for area_id in found
+            if (area := self._snapshot.areas.get(area_id or ""))
+            and area.name == item.values.get("name")
+        }
+
     def _area(self, node: Node, item: Item) -> list[Config]:
         """Ask how to show a room."""
         item.dropped = [key for key in item.dropped if key not in _ROOM_KEYS]
         classes = self._room_classes(item, node.config)
+        alerts, others = self._room_alerts(item, node.config)
         if self._family == NATIVE:
             values = {key: item.values[key] for key in item.values if key != "text"}
             simple = Item("area", values, item.features, item.common)
@@ -768,6 +802,11 @@ class Converter:
                 return self._template(node, new)
             if classes:
                 new["sensor_classes"] = classes
+            if alerts:
+                names = [str(sensor.device_class) for sensor in alerts]
+                new["alert_classes"] = list(dict.fromkeys(names))
+            if others:
+                self._add(self._result.lost, "buttons", node)
             self._remember(item, node)
             self._result.converted += 1
             return [new]
@@ -781,19 +820,25 @@ class Converter:
         shown, _ = room_values(
             self._snapshot, str(item.values.get("area")), classes or [], excluded
         )
-        card = self._room_card(item, title, icon, path, shown)
+        where = self._decisions.current("alerts", Letter.A)
+        inside = alerts if where == Letter.A else []
+        card = self._room_card(item, title, icon, path, shown=shown, alerts=inside)
         lost = self._room_losses(node.config, classes or [])
+        if others:
+            lost.append("buttons")
         if classes is None:
             lost.append("template")
         options = [Option("card", [card], lost=lost)]
-        content = self._room_content(item, view)
+        content = self._room_content(item, view, alerts)
         if self._family == BUBBLE:
             anchor = f"#{key}"
             options.append(
                 Option(
                     "popup",
                     [
-                        self._room_card(item, title, icon, anchor, shown),
+                        self._room_card(
+                            item, title, icon, anchor, shown=shown, alerts=inside
+                        ),
                         {
                             "type": BUBBLE_TYPE,
                             "card_type": "pop-up",
@@ -821,7 +866,11 @@ class Converter:
             options.append(
                 Option(
                     "subview",
-                    [self._room_card(item, title, icon, link, shown)],
+                    [
+                        self._room_card(
+                            item, title, icon, link, shown=shown, alerts=inside
+                        )
+                    ],
                     [room],
                     lost=lost,
                 )
@@ -837,7 +886,126 @@ class Converter:
         self._new_views.extend(chosen.views)
         if chosen.key != "original":
             self._remember(item, node)
+            if alerts:
+                example = self._room_card(
+                    item, title, icon, path, shown=shown, alerts=alerts
+                )
+                self._ask_alerts(node, alerts, example)
         return self._use(chosen, node, Written({}))
+
+    def _room_alerts(
+        self, item: Item, config: Config
+    ) -> tuple[list[Entity], list[Config]]:
+        """Return the sensors with warnings of a room, and all other small buttons."""
+        area = str(item.values.get("area"))
+        others = []
+        if "alert_classes" in config:
+            classes = [str(name) for name in as_list(config["alert_classes"])]
+            excluded = as_list(config.get("exclude_entities"))
+            return room_alerts(self._snapshot, area, classes, excluded), others
+        names = alerts_of(config.get("badge_icon"))
+        if names:
+            looks = ("badge_icon", "badge_color")
+            item.dropped = [key for key in item.dropped if key not in looks]
+        for button in item.values.get("buttons", ()):
+            if _is_alert(button):
+                names.append(button["entity"])
+            else:
+                others.append(button)
+        found = [self._snapshot.entities.get(name) for name in names]
+        return [entity for entity in found if entity and entity.device_class], others
+
+    def _ask_alerts(self, node: Node, alerts: list[Entity], example: Config) -> None:
+        """Ask where the warnings of all rooms belong."""
+        chosen = self._decisions.choose(
+            "alerts",
+            "alerts",
+            # The other examples need all rooms, so they follow at the end.
+            [Option("in_card", [example]), Option("summary", []), Option("page", [])],
+            Place.of(node),
+            card=self._rules.families[self._family].name,
+        )
+        found = self._alerts.setdefault(node.view, {})
+        found |= {sensor.entity_id: sensor for sensor in alerts}
+        self._alerts_shown = chosen.key
+
+    def _show_alerts(self, views: list[Config]) -> None:
+        """Add the warnings of all rooms, if they are not a part of their cards."""
+        if (decision := self._decisions.items.get("alerts")) is None:
+            return
+        everything = {
+            name: sensor
+            for found in self._alerts.values()
+            for name, sensor in found.items()
+        }
+        page = self._alerts_page(list(everything.values()), views)
+        _, summary, own_view = decision.options
+        first = next(iter(self._alerts.values()))
+        summary.cards = [self._alerts_heading(), *self._alert_cards(first.values())]
+        own_view.cards = [
+            card for section in page["sections"] for card in section["cards"]
+        ]
+        if self._alerts_shown == "page":
+            self._new_views.append(page)
+        if self._alerts_shown != "summary":
+            return
+        for index, found in self._alerts.items():
+            view = views[index]
+            conditions = [_while_on(name) for name in found]
+            visibility = [{"condition": "or", "conditions": conditions}]
+            heading = {**self._alerts_heading(), "visibility": visibility}
+            cards = [heading, *self._alert_cards(found.values(), hide=True)]
+            if "sections" in view:
+                section = {"type": "grid", "cards": cards, "visibility": visibility}
+                view["sections"] = [section, *view["sections"]]
+            else:
+                stack = {"type": "vertical-stack", "cards": cards}
+                stack["visibility"] = visibility
+                view["cards"] = [stack, *view.get("cards", ())]
+
+    def _alerts_heading(self) -> Config:
+        """Return the heading for the warnings."""
+        return self._title(Item("heading", {"name": self._alerts_title})).config
+
+    def _alert_cards(
+        self, sensors: Iterable[Entity], *, hide: bool = False, rooms: bool = True
+    ) -> list[Config]:
+        """Return a card for each sensor, on request only while it has a warning."""
+        result = []
+        for sensor in sensors:
+            values = {"entity": sensor.entity_id}
+            area = self._snapshot.areas.get(sensor.area or "")
+            if rooms and area and area.name.lower() not in sensor.name.lower():
+                values["name"] = f"{area.name}: {sensor.name}"
+            item = Item("entity", values)
+            if hide:
+                item.common["visibility"] = [_while_on(sensor.entity_id)]
+            result.append(self._write(item).config)
+        return result
+
+    def _alerts_page(self, sensors: list[Entity], views: list[Config]) -> Config:
+        """Return a view with the state of all sensors, sorted by their rooms."""
+        rooms: dict[str, list[Entity]] = {}
+        for sensor in sensors:
+            rooms.setdefault(sensor.area or "", []).append(sensor)
+        sections = []
+        for area_id, found in rooms.items():
+            area = self._snapshot.areas.get(area_id)
+            name = area.name if area else self._alerts_title
+            heading = self._title(Item("heading", {"name": name})).config
+            cards = [heading, *self._alert_cards(found, rooms=False)]
+            sections.append({"type": "grid", "cards": cards})
+        used = {view.get("path") for view in (*views, *self._new_views)}
+        path = next(
+            name for name in ("alerts", "room-alerts", "all-alerts") if name not in used
+        )
+        return {
+            "title": self._alerts_title,
+            "path": path,
+            "icon": "mdi:bell-outline",
+            "type": "sections",
+            "sections": sections,
+        }
 
     def _room_classes(self, item: Item, config: Config) -> list[str] | None:
         """Return which values a room shows, or None if only a template knows."""
@@ -862,8 +1030,6 @@ class Converter:
         )
         if not complete:
             lost.append("values")
-        if config.get("alert_classes"):
-            lost.append("alerts")
         display = config.get("display_type") or "picture"
         if (
             display == "camera"
@@ -894,7 +1060,14 @@ class Converter:
         return None
 
     def _room_card(
-        self, item: Item, title: str, icon: str, path: str, shown: list[str]
+        self,
+        item: Item,
+        title: str,
+        icon: str,
+        path: str,
+        *,
+        shown: list[str],
+        alerts: list[Entity],
     ) -> Config:
         """Return a card for a room which leads somewhere, and shows some values."""
         tap = {"action": "navigate", "navigation_path": path} if path else None
@@ -926,9 +1099,17 @@ class Converter:
             card["secondary"] = SEPARATOR.join(shown)
         elif shown:
             card["state_content"] = shown
+        if alerts and self._family == MUSHROOM:
+            # The same color as on the native card
+            card |= {"badge_icon": alert_template(alerts), "badge_color": "orange"}
+        elif alerts:
+            buttons = [_alert_button(sensor) for sensor in alerts]
+            card["sub_button"] = {"main": buttons}
         return {**card, **item.common}
 
-    def _room_content(self, item: Item, view: Config | None) -> list[Config]:
+    def _room_content(
+        self, item: Item, view: Config | None, alerts: list[Entity]
+    ) -> list[Config]:
         """Return the cards of a room: from its view, or for its entities."""
         if view is not None:
             node = Node((), {}, 0, view_title(view, 0))
@@ -942,10 +1123,10 @@ class Converter:
                 ),
             ]
             # The room itself is already counted where it is.
-            counted = self._result
+            counted, shown = self._result, deepcopy(self._alerts)
             self._result = Result()
             result = self._cards(cards, node)
-            self._result = counted
+            self._result, self._alerts = counted, shown
             return result
         found = self._snapshot.in_area(str(item.values.get("area")))
         return [
@@ -959,6 +1140,7 @@ class Converter:
             for entity in sorted(found, key=_room_order)
             if _room_order(entity)[0] < len(_ROOM_DOMAINS)
             or entity.device_class in _ROOM_SENSORS
+            or entity in alerts
         ]
 
     def _popup(self, node: Node, rule: CardRule) -> list[Config]:
@@ -1011,6 +1193,28 @@ def _stacked(cards: list[Config]) -> list[Config]:
     if len(others) > 1:
         others = [{"type": "vertical-stack", "cards": others}]
     return [*others, *popups]
+
+
+def _while_on(entity_id: str) -> Config:
+    """Return the condition for a warning."""
+    return {"condition": "state", "entity": entity_id, "state": "on"}
+
+
+def _alert_button(sensor: Entity) -> Config:
+    """Return a small button which is only visible while there is a warning."""
+    return {
+        "entity": sensor.entity_id,
+        "icon": alert_icon(sensor),
+        "visibility": [_while_on(sensor.entity_id)],
+    }
+
+
+def _is_alert(button: Config) -> bool:
+    """Return True for a small button from above."""
+    entity = str(button.get("entity"))
+    return entity.startswith("binary_sensor.") and button.get("visibility") == [
+        _while_on(entity)
+    ]
 
 
 def _is_calculated(config: Config, item: Item) -> bool:

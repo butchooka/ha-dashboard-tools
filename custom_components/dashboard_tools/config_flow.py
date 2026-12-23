@@ -34,6 +34,7 @@ from homeassistant.util.ulid import ulid_now
 from . import home
 from .board import DECISIONS_PATH, REPORT_PATH
 from .const import (
+    CONF_ACCEPTED,
     CONF_ADDRESS,
     CONF_CODE,
     CONF_GOAL,
@@ -56,6 +57,7 @@ from .project import (
 from .report import (
     conversion_notes,
     coverage,
+    finding_label,
     findings_list,
     findings_summary,
     places_text,
@@ -118,6 +120,7 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
         self._titles: dict[str, str] = {}
         self._texts: dict[str, str] = {}
         self._useful = False
+        self._labels: dict[str, str] = {}
         self._searched = False
         self._work: asyncio.Task[Any] | None = None
 
@@ -215,8 +218,19 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
             self._saved.changes = await home.async_measure(
                 self.hass, MEASURE_SECONDS, self.async_update_progress
             )
-        rules = self._get_entry().runtime_data.rules
-        return await async_analyze(self.hass, rules, self._data, self._saved)
+        return await self._async_calculate()
+
+    async def _async_calculate(self, more: dict[str, str] | None = None) -> Analysis:
+        """Calculate the new dashboard with everything that is known so far."""
+        runtime = self._get_entry().runtime_data
+        accepted = runtime.store.accepted.get(self._data[CONF_SOURCE], ())
+        return await async_analyze(
+            self.hass,
+            runtime.rules,
+            {**self._data, **(more or {})},
+            self._saved,
+            accepted,
+        )
 
     def _show_work(
         self, step_id: str, action: str, work: Coroutine[Any, Any, Any]
@@ -243,7 +257,11 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
             return self.async_abort(
                 reason="failed", description_placeholders={"error": str(error)}
             )
-        analysis: Analysis = work.result()
+        await self._async_show(work.result())
+        return await self.async_step_result()
+
+    async def _async_show(self, analysis: Analysis) -> None:
+        """Remember what the next steps show."""
         texts = await Texts.async_create(self.hass)
         self._saved.decisions = saved_decisions(analysis.result.decisions, texts)
         self._useful = _is_useful(analysis)
@@ -252,7 +270,10 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
             "summary": _summary(analysis, texts),
             "details": _details(analysis, texts),
         }
-        return await self.async_step_result()
+        self._labels = {
+            item.fingerprint: finding_label(item, texts)
+            for item in (*(analysis.findings or ()), *analysis.accepted)
+        }
 
     async def async_step_result(
         self, user_input: dict[str, Any] | None = None
@@ -262,6 +283,8 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
         options = ["target", "yaml"] if self._useful else []
         if self._texts["details"]:
             options.append("details")
+        if self._labels:
+            options.append("accept")
         return self.async_show_menu(
             step_id="result",
             menu_options=[*options, "user"],
@@ -276,6 +299,41 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
             step_id="details",
             menu_options=["result"],
             description_placeholders=self._texts,
+        )
+
+    async def async_step_accept(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Choose the findings which are fine as they are."""
+        store = self._get_entry().runtime_data.store
+        source = self._data[CONF_SOURCE]
+        accepted = store.accepted.get(source, [])
+        if user_input is not None:
+            # Others can come back, for example if a device is offline again.
+            others = [item for item in accepted if item not in self._labels]
+            store.accepted[source] = [*others, *user_input[CONF_ACCEPTED]]
+            await store.async_save()
+            await self._async_show(await self._async_calculate())
+            return await self.async_step_result()
+        chosen = [item for item in accepted if item in self._labels]
+        options = [
+            SelectOptionDict(value=value, label=label)
+            for value, label in self._labels.items()
+        ]
+        return self.async_show_form(
+            step_id="accept",
+            data_schema=probatio.Schema(
+                {
+                    probatio.Optional(CONF_ACCEPTED, default=chosen): SelectSelector(
+                        SelectSelectorConfig(
+                            options=options,
+                            multiple=True,
+                            mode=SelectSelectorMode.LIST,
+                        )
+                    )
+                }
+            ),
+            last_step=False,
         )
 
     # Step 3: where to write the new dashboard
@@ -353,11 +411,8 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
 
     async def _async_show_code(self, address: str) -> SubentryFlowResult:
         """Show the new dashboard with all recommendations. Nothing is written."""
-        rules = self._get_entry().runtime_data.rules
         try:
-            analysis = await async_analyze(
-                self.hass, rules, {**self._data, CONF_TARGET: address}, self._saved
-            )
+            analysis = await self._async_calculate({CONF_TARGET: address})
         except HomeAssistantError as error:
             LOGGER.error("The YAML could not be created", exc_info=error)
             return self.async_abort(
@@ -488,7 +543,7 @@ def _is_useful(analysis: Analysis) -> bool:
 def _summary(analysis: Analysis, texts: Texts) -> str:
     """Return the most important numbers."""
     if analysis.findings is not None:
-        return findings_summary(analysis.findings, texts)
+        return findings_summary(analysis.findings, texts, len(analysis.accepted))
     if not _is_useful(analysis):
         return texts.option("report", "nothing_to_convert")
     known = frozenset(analysis.snapshot.entities)
@@ -515,7 +570,7 @@ def _details(analysis: Analysis, texts: Texts) -> str:
     parts.extend(
         f"**{texts.option('report', f'{key}_title')}**\n\n{text}"
         for key, text in conversion_notes(analysis.result, texts)
-        if key in ("unknown", "missing")
+        if key in ("unknown", "missing", "lost")
     )
     return "\n\n".join(parts)
 

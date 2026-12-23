@@ -3,9 +3,12 @@
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_TARGET, LOGGER
+from .actions import async_register
+from .const import CONF_TARGET, DOMAIN, LOGGER
 from .issues import async_check_versions
 from .project import (
     Project,
@@ -18,6 +21,13 @@ from .project import (
 from .rules import load_rules
 
 PLATFORMS = [Platform.BUTTON, Platform.SELECT]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the actions."""
+    async_register(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ToolsConfigEntry) -> None:

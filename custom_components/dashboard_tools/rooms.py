@@ -34,6 +34,48 @@ _SEVERAL = re.compile(
     r"\{\{ \['([\w.]+)', [^\]]+\] \| select\('has_value'\) [^}]+ \}\} \S+"
 )
 
+_ALERT = r"is_state\('(binary_sensor\.\w+)', 'on'\) %\}[\w:-]+"
+_ALERTS = re.compile(rf"\{{% if {_ALERT}(?:\{{% elif {_ALERT})*\{{% endif %\}}")
+_ALERT_ICON = "mdi:alert-circle-outline"
+
+
+def room_alerts(
+    snapshot: Snapshot,
+    area_id: str,
+    classes: Iterable[str],
+    excluded: Collection[str] = (),
+) -> list[Entity]:
+    """Return the sensors whose warnings the native card shows, in its order."""
+    members = [
+        entity
+        for entity in snapshot.in_area(area_id)
+        if entity.domain == "binary_sensor" and entity.entity_id not in excluded
+    ]
+    return [
+        entity for name in classes for entity in members if entity.device_class == name
+    ]
+
+
+def alert_icon(sensor: Entity) -> str:
+    """Return the icon for a warning."""
+    return sensor.icon_on or sensor.icon or _ALERT_ICON
+
+
+def alert_template(sensors: Iterable[Entity]) -> str:
+    """Return a template with the icon of the first warning, or with nothing."""
+    parts = [
+        f"is_state('{sensor.entity_id}', 'on') %}}{alert_icon(sensor)}"
+        for sensor in sensors
+    ]
+    return "{% if " + "{% elif ".join(parts) + "{% endif %}"
+
+
+def alerts_of(template: object) -> list[str]:
+    """Return the sensors of a template from above, nothing for all others."""
+    if not isinstance(template, str) or not _ALERTS.fullmatch(template):
+        return []
+    return re.findall(_ALERT, template)
+
 
 def room_values(
     snapshot: Snapshot,

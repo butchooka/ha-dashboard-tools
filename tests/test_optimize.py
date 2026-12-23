@@ -101,7 +101,7 @@ def test_recommendations() -> None:
     before = sum(node.type == FILTER for node in walk(source))
     after = sum(node.type == FILTER for node in walk(new))
     assert (before, after) == (14, 4)
-    assert result.missing_entities == []
+    assert not result.missing_entities
 
 
 def test_nothing_accepted() -> None:

@@ -12,7 +12,9 @@ Dashboard Tools checks your dashboards for errors, load, and outdated settings, 
 - **Convert:** between the native cards, Mushroom, and Bubble Card in every direction. Entities, names, controls, actions, visibility, and layout stay the same.
 - **Decide with real cards:** if there is no exact counterpart, the options A, B, and C are next to each other, with your own entities. The new dashboard follows your choice immediately.
 - **Pop-ups:** with Bubble Card, the view of a room can open as a pop-up.
-- **Nothing disappears silently:** the report lists everything that is missing, different, or unknown.
+- **Nothing disappears silently:** the report lists everything that is missing, different, or unknown. For each lost function, it names the affected cards and an alternative.
+- **Warnings of rooms stay:** open windows and motion of an area card are also on the room cards of Mushroom and Bubble Card, or on request together at the top or in a view of their own.
+- **Edit or accept findings:** a button leads from each finding in the report to its view, ready to be edited. Accepted findings do not count any more, also in later checks.
 - **Links** lead to the new dashboard instead of the old one.
 - Only native cards for decisions and report, set up completely in the user interface. English and German.
 
@@ -42,7 +44,7 @@ Dashboard Tools checks your dashboards for errors, load, and outdated settings, 
 1. Go to **Settings** > **Dashboards** > **Add dashboard**, and create a **New dashboard from scratch**. Do not add cards, the heading from Home Assistant does no harm.
 2. Go to **Settings** > **Devices & services** > **Add integration**, and select **Dashboard Tools**. The first project starts right after that. For all others, open the integration and select **Check or convert a dashboard**.
 3. Select the dashboard and the goal. A check also counts changes of states for 30 seconds, to measure the load.
-4. Look at the result, and select **Create a new dashboard**.
+4. Look at the result, and select **Create a new dashboard**. With **Accept findings**, a check also works without a new dashboard.
 5. The new dashboard has two additional views at the end: **Decisions** and **Report**. Answer the questions, everything else in the dashboard changes immediately.
 6. Select **Finish**. It removes both views and the project, and the new dashboard stays.
 
@@ -51,6 +53,14 @@ Dashboard Tools checks your dashboards for errors, load, and outdated settings, 
 The cards in **Decisions** are real, so using them controls your devices.
 
 If you change the new dashboard by hand before you finish, it is not overwritten any more. To start again with the current state of the original, select the gear icon of the project and **Calculate again**.
+
+### Work on the findings
+
+- **Edit** opens the view of the original, ready to be changed. The report names the section and the card, headings count, too.
+- **Check again** reads the original once more. Corrected findings disappear. The load is not measured again, **Calculate again** of the project does that.
+- **Accept** leaves everything as it is, also in the new dashboard. **Show again** takes that back. If another card has the same problem, the finding appears again.
+
+Only administrators can accept findings. Accepted findings belong to their dashboard, and stay until the integration is removed.
 
 ### YAML to copy
 
@@ -97,12 +107,15 @@ Cards inside of stacks, conditional cards, and filter cards are converted, too.
 | A control or an action has no counterpart | Without it, with an additional card, or the original card |
 | The content is calculated by a template | The original card, the most similar card, or leave it out |
 | Area card | One card, a pop-up or the original card, a subview |
+| Warnings of an area card, for example open windows | On the room card, as a summary above the rooms, or in a view of their own |
 
 Equal cases are decided together, for example for all rooms.
 
 ## Known limitations
 
 - Dashboards which Home Assistant generates cannot be checked or converted. Dashboards from YAML files can only be the original.
+- With Mushroom, the room card only shows the first warning, like the compact area card. Bubble Card shows all of them.
+- New sensors of a room appear after **Check again**, the area card finds them on its own.
 - Cards from other projects stay as they are. From [button-card](https://github.com/custom-cards/button-card), only simple cards without templates are converted.
 - Own styles, for example with `card_mod`, are not taken over. The report lists them.
 - The load is a sample of 30 seconds, and different at other times of the day.

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from .const import Certainty, Effort, Group
 from .decisions import Place
 from .rules import Config
-from .walk import Path, get
+from .walk import Path, checksum, get
 
 # Gets a card and returns what replaces it, that can also be nothing.
 type Change = Callable[[Config], list[Config]]
@@ -36,6 +36,21 @@ class Finding:
     # The first card before and after the change
     before: list[Config] = field(default_factory=list)
     after: list[Config] = field(default_factory=list)
+
+    @property
+    def fingerprint(self) -> str:
+        """Return something by which an accepted finding is recognized later.
+
+        Numbers such as the measured load change by themselves, so they do not count.
+        With another card, it is a new finding.
+        """
+        details = {
+            name: value
+            for name, value in self.placeholders.items()
+            if any(char.isalpha() for char in value)
+        }
+        cards = sorted({(place.view, place.card, place.title) for place in self.places})
+        return checksum([self.key, details, cards])[:16]
 
 
 def apply(config: Config, edits: Iterable[tuple[Path, Change]]) -> Config:

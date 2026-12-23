@@ -40,7 +40,8 @@
             "target": "Neues Dashboard erstellen",
             "yaml": "YAML zum Kopieren anzeigen",
             "details": "Einzelheiten ansehen",
-            "user": "Andere Auswahl"
+            "user": "Andere Auswahl",
+            "accept": "Befunde akzeptieren"
           },
           "menu_option_descriptions": {
             "target": "Mit allen Empfehlungen, zum Vergleichen und Entscheiden",
@@ -102,6 +103,13 @@
         "finish": {
           "title": "Projekt abschließen",
           "description": "Die Ansichten **Entscheidungen** und **Bericht** und dieses Projekt werden entfernt. Alles andere im neuen Dashboard bleibt."
+        },
+        "accept": {
+          "title": "Befunde akzeptieren",
+          "description": "Ausgewählte Befunde bleiben, wie sie sind. Sie zählen nicht mehr mit, auch nicht bei späteren Prüfungen dieses Dashboards.\n\nKommt eine weitere Karte mit demselben Problem dazu, erscheint der Befund wieder.",
+          "data": {
+            "accepted": "Akzeptierte Befunde"
+          }
         }
       },
       "progress": {
@@ -128,6 +136,9 @@
     "button": {
       "finish": {
         "name": "Abschließen"
+      },
+      "refresh": {
+        "name": "Neu prüfen"
       }
     },
     "select": {
@@ -150,6 +161,9 @@
     },
     "target_changed": {
       "message": "Das neue Dashboard {dashboard} wurde von Hand geändert. Zum Überschreiben beim Projekt \"Neu berechnen\" wählen."
+    },
+    "project_missing": {
+      "message": "Zu diesem Bericht gibt es kein Projekt mehr."
     }
   },
   "issues": {
@@ -357,7 +371,8 @@
         "heading_badges": "Überschrift mit kleinen Anzeigen",
         "badges": "Badges der Ansicht",
         "list": "Liste: [card]",
-        "area": "Raumkarte"
+        "area": "Raumkarte",
+        "alerts": "Meldungen der Räume"
       }
     },
     "question_reason": {
@@ -368,7 +383,8 @@
         "heading_badges": "Eine Mushroom-Überschrift kann keine kleinen Anzeigen enthalten.",
         "badges": "[card] hat keine Badges, aber eine Leiste mit kleinen Knöpfen.",
         "list": "Eine Liste mit mehreren Entitäten kann bleiben oder zu einzelnen Karten werden.",
-        "area": "[card] hat keine Karte für einen ganzen Raum."
+        "area": "[card] hat keine Karte für einen ganzen Raum.",
+        "alerts": "Bereichskarten zeigen zum Beispiel offene Fenster und Bewegung. [card] kann das auch, oder die Meldungen kommen an eine gemeinsame Stelle."
       }
     },
     "option": {
@@ -383,12 +399,14 @@
         "nearest": "Ähnlichste Karte",
         "omit": "Weglassen",
         "bar": "Leiste",
-        "single": "Einzelne Karten"
+        "single": "Einzelne Karten",
+        "in_card": "In der Raumkarte",
+        "summary": "Übersicht",
+        "page": "Eigene Ansicht"
       }
     },
     "missing": {
       "options": {
-        "alerts": "Warnungen des Raums",
         "values": "weitere Messwerte des Raums",
         "picture": "Bild",
         "badges": "kleine Anzeigen",
@@ -432,7 +450,12 @@
         "whole_view": "Ändert die ganze Ansicht.",
         "more_cards": "Und [count] weitere Karten.",
         "popup": "Der Inhalt öffnet sich im neuen Dashboard.",
-        "subview": "Die Karte führt zu einer neuen Unteransicht."
+        "subview": "Die Karte führt zu einer neuen Unteransicht.",
+        "alerts": "Meldungen",
+        "alerts_in_card": "Das Symbol erscheint nur, solange etwas gemeldet wird.",
+        "alerts_summary": "Steht ganz oben in der Ansicht mit den Räumen und ist nur zu sehen, solange etwas gemeldet wird.",
+        "alerts_page": "Neue Ansicht am Ende des Dashboards mit allen Sensoren, nach Räumen sortiert.",
+        "report_intro": "**Bearbeiten** öffnet die Ansicht im Original direkt im Bearbeitungsmodus. Überschriften zählen bei den Kartennummern mit. Danach hier **Neu prüfen** wählen. **Akzeptieren** lässt alles, wie es ist, und gilt auch für spätere Prüfungen."
       }
     },
     "report": {
@@ -458,7 +481,50 @@
         "lost_title": "Entfallene Funktionen",
         "changed_title": "Sieht anders aus",
         "kept_title": "Unverändert übernommen",
-        "kept_text": "Für diese Karten gibt es kein Gegenstück, oder sie sollen bleiben."
+        "kept_text": "Für diese Karten gibt es kein Gegenstück, oder sie sollen bleiben.",
+        "accepted": "Akzeptiert",
+        "accept": "Akzeptieren",
+        "reopen": "Wieder anzeigen",
+        "edit": "Bearbeiten",
+        "show": "Ansehen",
+        "resources": "Ressourcen",
+        "place_section": "Abschnitt [number]",
+        "place_card": "Karte [number]",
+        "place_badge": "Badge [number]",
+        "alternative": "Alternative"
+      }
+    },
+    "alternative": {
+      "options": {
+        "feature": "Unter **Entscheidungen** die Möglichkeit **Mit Zusatzkarte** wählen, falls angeboten. Oder die Entität antippen, der Dialog hat alle Bedienelemente.",
+        "values": "Eine eigene Karte für das Gerät ergänzen, zum Beispiel für die Heizung. Sie zeigt den Messwert selbst.",
+        "picture": "Das Bild als eigene Bildkarte über die Raumkarte setzen, oder die Originalkarte behalten.",
+        "badges": "Die Möglichkeit **Mit Zusatzkarte** wählen, dann stehen die Anzeigen darunter.",
+        "buttons": "Die Möglichkeit **Mit Zusatzkarte** wählen, falls angeboten. Oder für jeden Knopf eine eigene Karte ergänzen.",
+        "template": "Den Inhalt als Template-Helfer anlegen. Danach kann ihn jede Karte als normale Entität anzeigen.",
+        "card": "Die Originalkarte behalten, oder ihre Entitäten in einer anderen Ansicht zusammenfassen.",
+        "content": "Die Angaben stehen weiter im Dialog der Entität. Für eine dauerhafte Anzeige eine eigene Karte ergänzen.",
+        "other": "Die Aktion auf einen eigenen Knopf legen, oder die Originalkarte behalten."
+      }
+    }
+  },
+  "services": {
+    "accept_finding": {
+      "name": "Befund akzeptieren",
+      "description": "Lässt einen Befund einer Prüfung, wie er ist, oder zeigt ihn wieder an. Die Knöpfe im Bericht verwenden diese Aktion.",
+      "fields": {
+        "project": {
+          "name": "Projekt",
+          "description": "Kennung des Projekts, wie sie im Knopf des Berichts steht."
+        },
+        "finding": {
+          "name": "Befund",
+          "description": "Kennung des Befunds, wie sie im Knopf des Berichts steht."
+        },
+        "accepted": {
+          "name": "Akzeptiert",
+          "description": "Ausschalten, um den Befund wieder anzuzeigen."
+        }
       }
     }
   }

@@ -69,6 +69,12 @@ async def async_load(hass: HomeAssistant, path: str) -> Config | None:
         return {"views": []}
 
 
+def is_editable(hass: HomeAssistant, path: str) -> bool:
+    """Return True if the user interface can change a dashboard."""
+    dashboard = _dashboards(hass).get(path)
+    return dashboard is not None and dashboard.mode == MODE_STORAGE
+
+
 async def async_save(hass: HomeAssistant, path: str, config: Config) -> None:
     """Write a dashboard."""
     if (dashboard := _dashboards(hass).get(path)) is None:
@@ -203,6 +209,9 @@ async def async_snapshot(
             state.attributes,
             state.last_changed,
             icon=icons.icon(state.attributes, state.entity_id, entry),
+            icon_on=icons.icon(state.attributes, state.entity_id, entry, "on")
+            if state.entity_id.startswith("binary_sensor.")
+            else None,
             **details(entry),
         )
         if state.entity_id.startswith("update."):
@@ -290,21 +299,29 @@ class _Icons:
         )
 
     def icon(
-        self, attributes: Any, entity_id: str, entry: er.RegistryEntry | None
+        self,
+        attributes: Any,
+        entity_id: str,
+        entry: er.RegistryEntry | None,
+        state: str | None = None,
     ) -> str | None:
-        """Return the icon of an entity in its normal state."""
+        """Return the icon of an entity in its normal state, or in another one."""
+
+        def find(icons: dict[str, Any]) -> str | None:
+            found = icons.get("state", {}).get(state) or icons.get("default")
+            return str(found) if found else None
+
         domain = entity_id.partition(".")[0]
         own = (entry.icon if entry else None) or attributes.get("icon")
         if own:
             return str(own)
         if entry and entry.translation_key:
             icons = self._entities.get(entry.platform, {}).get(domain, {})
-            if found := icons.get(entry.translation_key, {}).get("default"):
-                return str(found)
+            if found := find(icons.get(entry.translation_key, {})):
+                return found
         icons = self._components.get(domain, {})
         device_class = str(attributes.get("device_class") or "_")
-        found = icons.get(device_class, icons.get("_", {})).get("default")
-        return str(found) if found else None
+        return find(icons.get(device_class, icons.get("_", {})))
 
 
 @callback

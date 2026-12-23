@@ -3,6 +3,9 @@
     "button": {
       "finish": {
         "default": "mdi:check-all"
+      },
+      "refresh": {
+        "default": "mdi:refresh"
       }
     },
     "select": {
@@ -14,6 +17,11 @@
           "c": "mdi:alpha-c-box"
         }
       }
+    }
+  },
+  "services": {
+    "accept_finding": {
+      "service": "mdi:check"
     }
   }
 }

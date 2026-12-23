@@ -19,6 +19,8 @@ class Entity:
     last_changed: datetime | None = None
     # What the frontend shows if a card has no icon of its own
     icon: str | None = None
+    # The same while a binary sensor is on
+    icon_on: str | None = None
     area: str | None = None
     floor: str | None = None
     device: str | None = None

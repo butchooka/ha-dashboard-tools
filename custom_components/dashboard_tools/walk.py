@@ -106,6 +106,15 @@ def _inner(node: Node) -> Iterator[Node]:
         yield from _inner(inner)
 
 
+def own(card: Config) -> Config:
+    """Return a card without the cards inside of it."""
+    return {
+        key: value
+        for key, value in card.items()
+        if key not in ("cards", "card", "else", "tabs")
+    }
+
+
 def children(card: Config) -> Iterator[tuple[Path, Config]]:
     """Yield the cards which are directly inside of another one."""
     for key in _CARD_LISTS:

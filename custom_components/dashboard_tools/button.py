@@ -20,7 +20,10 @@ async def async_setup_entry(
 ) -> None:
     """Add the buttons of all projects."""
     for key, project in entry.runtime_data.projects.items():
-        async_add_entities([FinishButton(project, "finish")], config_subentry_id=key)
+        async_add_entities(
+            [FinishButton(project, "finish"), RefreshButton(project, "refresh")],
+            config_subentry_id=key,
+        )
 
 
 class FinishButton(ProjectEntity, ButtonEntity):
@@ -37,3 +40,15 @@ class FinishButton(ProjectEntity, ButtonEntity):
         self.hass.config_entries.async_remove_subentry(
             entry, self._project.subentry.subentry_id
         )
+
+
+class RefreshButton(ProjectEntity, ButtonEntity):
+    """Read the original again, for example after a correction."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_translation_key = "refresh"
+
+    @override
+    async def async_press(self) -> None:
+        """Write the new dashboard. Changes by hand are not overwritten."""
+        await self._project.async_write()

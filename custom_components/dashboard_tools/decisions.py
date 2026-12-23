@@ -1,11 +1,11 @@
 """Questions which the user answers by comparing real cards."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from .const import Letter
 from .rules import Config
-from .walk import Node
+from .walk import Node, Path, entity_ids, own, walk
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,11 +15,23 @@ class Place:
     view: str
     card: str
     title: str = ""
+    # Number of the view, and the way to the card if it is known
+    index: int = 0
+    path: Path = ()
 
     @classmethod
     def of(cls, node: Node) -> Place:
         """Return the place of a card."""
-        return cls(node.view_title, node.type, node.title)
+        return cls(node.view_title, node.type, node.title, node.view, node.path)
+
+
+def places_of(source: Config, entities: Collection[str]) -> dict[str, list[Place]]:
+    """Return which cards of a dashboard mention some entities."""
+    result: dict[str, list[Place]] = {entity: [] for entity in entities}
+    for node in walk(source) if entities else ():
+        for entity in entity_ids(own(node.config)) & result.keys():
+            result[entity].append(Place.of(node))
+    return result
 
 
 @dataclass(slots=True)
@@ -87,6 +99,10 @@ class Decisions:
         letter = self.answer(decision)
         # Not every card with the same question has the same number of options.
         return options[min(decision.letters.index(letter), len(options) - 1)]
+
+    def current(self, key: str, default: Letter) -> str:
+        """Return the answer to a question which is only asked later."""
+        return self._choices.get(key, default)
 
     def answer(self, decision: Decision) -> Letter:
         """Return what the user has chosen, or the recommendation."""

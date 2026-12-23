@@ -1,0 +1,14 @@
+accept_finding:
+  fields:
+    project:
+      required: true
+      selector:
+        text:
+    finding:
+      required: true
+      selector:
+        text:
+    accepted:
+      default: true
+      selector:
+        boolean:

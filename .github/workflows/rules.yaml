@@ -1,0 +1,52 @@
+# Compares the rule files with the latest releases of all cards once a week, and opens a
+# pull request if there is something new. This needs a setting of the repository:
+# Settings > Actions > General > Allow GitHub Actions to create and approve pull requests
+name: Rules
+
+on:
+  schedule:
+    - cron: "41 4 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  releases:
+    name: Compare with the latest releases
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements_test.txt
+      - run: python scripts/check_releases.py pull_request.md
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      # GitHub does not start other workflows for a pull request from here.
+      - name: Test
+        if: hashFiles('pull_request.md') != ''
+        run: |
+          pip install -r requirements_test.txt
+          pytest
+      - name: Open a pull request
+        if: hashFiles('pull_request.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Somebody may already work on an open pull request, so it stays as it is.
+          open=$(gh pr list --head rules-update --state open --json number --jq length)
+          if [ "$open" != 0 ]; then
+            echo "The last pull request is still open."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C rules-update
+          git commit -am "Note the latest releases of all cards"
+          git push --force origin rules-update
+          gh pr create --head rules-update --title "New releases of supported cards" \
+            --body-file pull_request.md
