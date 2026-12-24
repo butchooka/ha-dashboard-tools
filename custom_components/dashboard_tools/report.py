@@ -3,17 +3,24 @@
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from itertools import pairwise
+import json
+from typing import Any
+
+import yaml
 
 from homeassistant.util import dt as dt_util
 
 from .const import Group
 from .convert import Result
 from .decisions import Decision, Place
-from .findings import Finding
+from .findings import Finding, Snippet
 from .store import Acceptance
 from .texts import Texts
 
 _MANY_PLACES = 4
+# More code would make the report hard to read.
+_MANY_SNIPPETS = 3
+_LONG_CODE = 5000
 _CARD_KEYS = ("cards", "elements", "entities")
 
 
@@ -119,7 +126,8 @@ def finding_text(finding: Finding, texts: Texts, *, short: bool = False) -> str:
     places = places_text(finding.places, texts)
     if short:
         place = f" – {places}" if places else ""
-        return f"- **{title}**{place}. {text('reason') or ''}"
+        suggestion = f"*{texts.option('report', 'suggestion')}:* {text('fix') or ''}"
+        return f"- **{title}**{place}. {text('reason') or ''} {suggestion}"
     loss = text("loss") or texts.option("report", "no_loss")
     details = [
         f"{texts.option('report', 'effort')}: {texts.option('effort', finding.effort)}",
@@ -134,10 +142,73 @@ def finding_text(finding: Finding, texts: Texts, *, short: bool = False) -> str:
         f"*{places}*" if many else exact_places(finding.places, texts),
         text("reason") or "",
         f"**{texts.option('report', 'suggestion')}:** {text('fix') or ''}",
+        _advice(finding, texts),
         f"**{texts.option('report', 'loss')}:** {loss}",
         " · ".join(details),
     ]
     return "\n\n".join(line for line in lines if line)
+
+
+def _advice(finding: Finding, texts: Texts) -> str:
+    """Return what else is known about a finding, as a list."""
+    return "\n".join(
+        f"- {texts.option('advice', item.key, **item.placeholders)}"
+        for item in finding.advice
+    )
+
+
+class _Dumper(yaml.SafeDumper):
+    """Write long texts line by line, as the editor of Home Assistant does."""
+
+
+def _text_node(dumper: yaml.SafeDumper, text: str) -> yaml.ScalarNode:
+    """Return a text, in several lines if it has some."""
+    style = "|" if "\n" in text else None
+    return dumper.represent_scalar("tag:yaml.org,2002:str", text, style=style)
+
+
+_Dumper.add_representer(str, _text_node)
+
+
+def to_yaml(code: Any) -> str:
+    """Return code as YAML."""
+    # Dashboards from files contain special types.
+    plain = json.loads(json.dumps(code))
+    return yaml.dump(
+        plain, Dumper=_Dumper, allow_unicode=True, sort_keys=False, width=1000
+    )
+
+
+def snippet_text(snippet: Snippet, texts: Texts) -> str:
+    """Return where some code belongs, and what to do with it."""
+    where = _place(snippet.place, texts)
+    if exact := position(snippet.place, texts):
+        where += f" ({exact})"
+    return f"**{where}:** {texts.option('snippet', snippet.kind)}"
+
+
+def code_text(finding: Finding, texts: Texts) -> str:
+    """Return the code for a finding, folded so the report stays short."""
+    if not finding.snippets:
+        return ""
+    parts = []
+    for snippet in finding.snippets:
+        parts.append(snippet_text(snippet, texts))
+        if snippet.code is not None:
+            parts.append(f"````yaml\n{to_yaml(snippet.code)}````")
+    code = "\n\n".join(parts)
+    if (
+        len(finding.snippets) > _MANY_SNIPPETS
+        or len(code) > _LONG_CODE
+        or "endraw" in code
+    ):
+        return texts.option("report", "code_in_dialog")
+    title = texts.option("report", "code")
+    # Templates in the code must not be calculated here.
+    return (
+        f"<details><summary>{title}</summary>\n\n"
+        f"{{% raw %}}{code}{{% endraw %}}\n\n</details>"
+    )
 
 
 def findings_summary(

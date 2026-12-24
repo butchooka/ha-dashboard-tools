@@ -37,7 +37,7 @@ _KNOWN_KEYS = {
     "visibility",
 }
 # Who uses these decides somewhere else which entities belong together.
-_GROUPS = {"area", "floor", "group", "group_expanded", "label"}
+GROUPS = {"area", "floor", "group", "group_expanded", "label"}
 # Only the filter card itself knows what these do.
 _SPECIAL = {"rename", "uix_entity_icon_styling"}
 _ALPHABETICAL = {"entity_id", "friendly_name", "name"}
@@ -101,7 +101,7 @@ def native_list(
         or param in inner
         or not config.keys() <= _KNOWN_KEYS
         or _is_special(config)
-        or (rules and all(_GROUPS & set(map(base_name, rule)) for rule in rules))
+        or (rules and all(GROUPS & set(map(base_name, rule)) for rule in rules))
     ):
         return None
     inner = {"type": "entities", **deepcopy(inner)}

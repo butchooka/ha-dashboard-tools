@@ -124,8 +124,10 @@ def test_every_finding_says_what_the_user_needs() -> None:
     }
     for finding in everything:
         # Only what the new dashboard already contains is no work.
-        assert bool(finding.edits) == (finding.effort is Effort.NONE), finding.key
-        assert bool(finding.edits) == bool(finding.decision), finding.key
+        assert bool(finding.decision) == (finding.effort is Effort.NONE), finding.key
+        # This one repeats the suggestions of others.
+        if finding.key != "filter_load":
+            assert bool(finding.edits) == bool(finding.decision), finding.key
         if finding.key.startswith("deprecated") or finding.key == "successor":
             assert finding.source
 

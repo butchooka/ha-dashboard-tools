@@ -42,6 +42,7 @@ from .const import (
     ATTR_DAYS,
     ATTR_NOTE,
     CONF_ACCEPTED,
+    CONF_ACTION,
     CONF_ADDRESS,
     CONF_CODE,
     CONF_FINDING,
@@ -55,12 +56,16 @@ from .const import (
     SUBENTRY_PROJECT,
     Goal,
     Status,
+    Step,
 )
+from .findings import Finding
 from .project import (
     Analysis,
     Project,
     ToolsConfigEntry,
     async_analyze,
+    async_apply_finding,
+    async_undo_change,
     project_subentries,
     saved_decisions,
 )
@@ -68,10 +73,12 @@ from .report import (
     conversion_notes,
     coverage,
     finding_label,
+    finding_text,
     findings_list,
     findings_summary,
     places_text,
     question_title,
+    snippet_text,
 )
 from .rules import Family
 from .store import Acceptance, Saved
@@ -133,6 +140,9 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
         self._useful = False
         self._labels: dict[str, str] = {}
         self._finding = ""
+        self._analysis: Analysis | None = None
+        # Number of the card for which the code is shown
+        self._number = 0
         self._searched = False
         self._work: asyncio.Task[Any] | None = None
 
@@ -277,6 +287,7 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
         texts = await Texts.async_create(self.hass)
         self._saved.decisions = saved_decisions(analysis.result.decisions, texts)
         self._useful = _is_useful(analysis)
+        self._analysis = analysis
         self._texts = {
             "dashboard": self._titles[self._data[CONF_SOURCE]],
             "summary": _summary(analysis, texts),
@@ -292,11 +303,15 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
     ) -> SubentryFlowResult:
         """Show what was found, before anything is written."""
         self._searched = False
-        options = ["target", "yaml"] if self._useful else []
+        options = ["solve"] if self._findings() else []
+        if self._useful:
+            options += ["target", "yaml"]
         if self._texts["details"]:
             options.append("details")
         if self._labels:
             options.append("accept")
+        if await self._async_can_undo():
+            options.append("undo")
         return self.async_show_menu(
             step_id="result",
             menu_options=[*options, "user"],
@@ -312,6 +327,150 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
             menu_options=["result"],
             description_placeholders=self._texts,
         )
+
+    # Or solve the findings one by one, without a new dashboard
+
+    def _findings(self) -> list[Finding]:
+        """Return all open findings."""
+        return (self._analysis.findings if self._analysis else None) or []
+
+    async def _async_can_undo(self) -> bool:
+        """Return True if the last change of the original can be taken back."""
+        if self._data[CONF_GOAL] != Goal.CHECK:
+            return False
+        source = self._data[CONF_SOURCE]
+        changes = self._get_entry().runtime_data.store.applied.get(source)
+        current = await home.async_load(self.hass, source)
+        return bool(changes and current and changes[-1].undo(current))
+
+    async def async_step_solve(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Choose a finding to see its solution."""
+        findings = {item.fingerprint: item for item in self._findings()}
+        if user_input is not None and user_input[CONF_FINDING] in findings:
+            self._finding = user_input[CONF_FINDING]
+            self._number = 0
+            return await self.async_step_solution()
+        selector = SelectSelector(
+            SelectSelectorConfig(
+                options=[
+                    item
+                    for item in self._finding_options()
+                    if item["value"] in findings
+                ],
+                mode=SelectSelectorMode.LIST,
+            )
+        )
+        return self.async_show_form(
+            step_id="solve",
+            data_schema=probatio.Schema({probatio.Required(CONF_FINDING): selector}),
+            last_step=False,
+        )
+
+    async def async_step_solution(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Show the code for a finding, or apply the suggestion right away."""
+        finding = next(
+            item for item in self._findings() if item.fingerprint == self._finding
+        )
+        errors = {}
+        if user_input is not None:
+            step = Step(user_input[CONF_ACTION])
+            if step is Step.BACK:
+                return await self.async_step_result()
+            if step is Step.NEXT:
+                self._number = (self._number + 1) % len(finding.snippets)
+            else:
+                try:
+                    return await self._async_solve(step)
+                except HomeAssistantError as error:
+                    LOGGER.info("The suggestion was not applied: %s", error)
+                    errors["base"] = "not_applied"
+        texts = await Texts.async_create(self.hass)
+        steps = [Step.BACK, Step.ACCEPT]
+        source = self._data[CONF_SOURCE]
+        if finding.edits and home.is_editable(self.hass, source):
+            steps.insert(0, Step.APPLY)
+        fields: dict[Any, Any] = {}
+        suggested = {}
+        code = ""
+        if finding.snippets:
+            snippet = finding.snippets[self._number]
+            code = snippet_text(snippet, texts)
+            if (count := len(finding.snippets)) > 1:
+                steps.insert(0, Step.NEXT)
+                code = f"{self._number + 1} / {count} – {code}"
+            if snippet.code is not None:
+                # The frontend shows an object as YAML.
+                fields[probatio.Optional(CONF_CODE)] = ObjectSelector()
+                suggested[CONF_CODE] = snippet.code
+        fields[
+            probatio.Required(
+                CONF_ACTION,
+                default=(Step.NEXT if Step.NEXT in steps else Step.BACK).value,
+            )
+        ] = SelectSelector(
+            SelectSelectorConfig(
+                options=[item.value for item in steps],
+                mode=SelectSelectorMode.LIST,
+                translation_key="solution",
+            )
+        )
+        return self.async_show_form(
+            step_id="solution",
+            data_schema=self.add_suggested_values_to_schema(
+                probatio.Schema(fields), suggested
+            ),
+            errors=errors,
+            description_placeholders={
+                "title": self._labels[self._finding],
+                "finding": finding_text(finding, texts),
+                "code": code,
+            },
+            last_step=False,
+        )
+
+    async def _async_solve(self, step: Step) -> SubentryFlowResult:
+        """Apply or accept the chosen finding, and check the dashboard again."""
+        store = self._get_entry().runtime_data.store
+        source = self._data[CONF_SOURCE]
+        if step is Step.APPLY:
+            assert self._analysis is not None
+            await async_apply_finding(
+                self.hass, store, source, self._analysis, self._finding
+            )
+        else:
+            store.accepted[source] = {
+                **store.accepted.get(source, {}),
+                self._finding: Acceptance(),
+            }
+            await store.async_save()
+        await self._async_show(await self._async_calculate())
+        return await self.async_step_result()
+
+    async def async_step_undo(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Take the last change of the original back, after a last question."""
+        store = self._get_entry().runtime_data.store
+        source = self._data[CONF_SOURCE]
+        if user_input is None:
+            return self.async_show_form(
+                step_id="undo",
+                data_schema=probatio.Schema({}),
+                description_placeholders={"title": store.applied[source][-1].title},
+                last_step=False,
+            )
+        try:
+            await async_undo_change(self.hass, store, source)
+            await self._async_show(await self._async_calculate())
+        except HomeAssistantError as error:
+            return self.async_abort(
+                reason="failed", description_placeholders={"error": str(error)}
+            )
+        return await self.async_step_result()
 
     async def async_step_accept(
         self, user_input: dict[str, Any] | None = None

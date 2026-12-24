@@ -22,6 +22,7 @@ from .findings import CLEANUP, Finding
 from .neutral import as_list, with_entity
 from .report import (
     acceptance_text,
+    code_text,
     conversion_notes,
     coverage,
     date_text,
@@ -393,7 +394,11 @@ def _finding(finding: Finding, texts: Texts, original: Original) -> list[Config]
     title = texts.option("finding_title", finding.key, **finding.placeholders)
     return [
         _heading(title.replace("`", ""), small=True),
-        _text(finding_text(finding, texts)),
+        _text(
+            "\n\n".join(
+                filter(None, (finding_text(finding, texts), code_text(finding, texts)))
+            )
+        ),
         # More buttons would not fit into one row on a phone.
         _buttons(*_links(finding, texts, original), *_apply(finding, texts, original)),
         _buttons(

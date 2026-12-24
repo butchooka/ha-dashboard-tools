@@ -26,6 +26,7 @@ CONF_CODE = "code"
 CONF_GOAL: Final = "goal"
 CONF_SOURCE: Final = "source"
 CONF_TARGET: Final = "target"
+CONF_ACTION: Final = "action"
 CONF_ACCEPTED: Final = "accepted"
 CONF_FINDING: Final = "finding"
 CONF_STATE: Final = "state"
@@ -74,6 +75,15 @@ class Status(StrEnum):
     OPEN = "open"
     ACCEPTED = "accepted"
     SNOOZED = "snoozed"
+
+
+class Step(StrEnum):
+    """What the user does with a suggestion in the dialog."""
+
+    NEXT = "next"
+    BACK = "back"
+    APPLY = "apply"
+    ACCEPT = "accept"
 
 
 class Letter(StrEnum):

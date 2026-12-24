@@ -20,6 +20,10 @@ First version for testing, planned as 0.1.0.
 - Buttons in the report to edit a finding in the original, to accept it, to postpone it for 30 days, and to check again
 - Accepted findings stay accepted in later checks, with a note if you like
 - Apply single suggestions directly to the original, and take them back
+- **Solve findings one by one:** the assistant shows the solution for each finding, the YAML to replace the card, and changes the original directly if you like, also without a new dashboard
+- YAML to replace cards in the report, too, folded
+- Specific solutions for a high load: advice for each filter card, a prepared sensor for expensive templates, shorter history charts, and the cards which use a large resource
+- Translated words in filters: the finding names the entities which are wrongly visible or hidden at the moment
 - Automatic new check as soon as the original is saved
 - Pop-ups for rooms with Bubble Card, and subviews from pop-ups on the way back
 - Rules for the cards in files of their own, with the versions they are made for, and a hint if an installed card is newer

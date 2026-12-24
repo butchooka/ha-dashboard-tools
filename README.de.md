@@ -15,6 +15,7 @@ Die Dashboard-Werkzeuge prüfen Dashboards auf Fehler, Last und veraltete Einste
 - **Nichts verschwindet stillschweigend:** Der Bericht nennt alles, was fehlt, anders aussieht oder unbekannt ist. Zu jeder entfallenen Funktion stehen die betroffenen Karten und eine Alternative.
 - **Raummeldungen bleiben:** Offene Fenster und Bewegung einer Bereichskarte stehen auch bei Mushroom und Bubble Card in der Raumkarte, auf Wunsch gesammelt oben oder in einer eigenen Ansicht.
 - **Befunde abarbeiten:** Jeder Befund im Bericht lässt sich mit einem Knopf bearbeiten, akzeptieren oder 30 Tage zurückstellen. Viele Vorschläge lassen sich direkt im Original anwenden und wieder zurücknehmen.
+- **Einzeln lösen:** Zu jedem Befund zeigt der Assistent die Lösung und das passende YAML zum Ersetzen, oder er wendet sie nach Bestätigung direkt an. Dafür braucht es kein neues Dashboard.
 - **Links** führen in das neue Dashboard statt in das alte.
 - Entscheidungen und Bericht bestehen nur aus nativen Karten, die Einrichtung läuft vollständig über die Oberfläche. Deutsch und Englisch.
 
@@ -66,6 +67,18 @@ Wird das neue Dashboard vor dem Abschluss von Hand geändert, überschreibt es d
 - **Neu prüfen** liest das Original sofort erneut, zum Beispiel nach Änderungen an Entitäten. Die Last wird dabei nicht neu gemessen, das macht **Neu berechnen** beim Projekt.
 
 Diese Knöpfe funktionieren nur für Administratoren. Akzeptierte und zurückgestellte Befunde gelten je Dashboard und bleiben auch nach **Abschließen** gespeichert, bis die Integration entfernt wird. Dashboards aus YAML-Dateien lassen sich nur von Hand ändern.
+
+### Befunde einzeln lösen
+
+Beim Ergebnis einer Prüfung **Befunde einzeln lösen** und dann einen Befund wählen. Danach stehen dort Lösung, Fundstelle und das YAML der fertigen Karte:
+
+- **Von Hand:** das YAML kopieren, die genannte Karte bearbeiten, **Code-Editor anzeigen** wählen und alles ersetzen. Bei mehreren Karten führt **Nächsten Schritt zeigen** weiter.
+- **Jetzt im Original anwenden** ändert das Dashboard sofort. **Letzte Änderung zurücknehmen** steht danach beim Ergebnis.
+- **So lassen und akzeptieren** blendet den Befund auch künftig aus.
+
+Bei vielen Filterkarten steht zu jeder Karte, ob sie ersetzbar ist und warum andere bleiben sollten. Für aufwendige Templates gibt es einen fertigen Template-Sensor für die `configuration.yaml` und die passende Karte dazu. Diese beiden Schritte gehen nur von Hand.
+
+Kurzes YAML steht zusätzlich ausklappbar im Bericht.
 
 ### YAML zum Kopieren
 

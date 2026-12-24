@@ -9,6 +9,7 @@
 ## Als Nächstes
 
 - Test in einer echten Instanz: erst eine Prüfung, dann eine Umwandlung nach Mushroom, danach nach Bubble Card. Dabei auch **Im Original anwenden** und **Letzte Änderung zurücknehmen** testen, vorher ein Backup anlegen
+- **Befunde einzeln lösen** in einer echten Instanz testen: YAML kopieren, direkt anwenden, zurücknehmen und den Template-Sensor einrichten
 - Nach dem Update auf Home Assistant 2027.1 die Regeln in `rules/native.json` anpassen: Kacheln bekommen `primary` und `secondary`, Badges `label` und `content`
 - Nach dem Test: Version 0.1.0 mit Datum in beide Changelogs eintragen und als GitHub-Release veröffentlichen
 - Englisches Bildschirmfoto vom Bericht ergänzen (`docs/images/report.en.png`), die deutsche Fassung ist da

@@ -1,7 +1,7 @@
 """Look for problems in a dashboard. Nothing here changes it."""
 
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
 import json
@@ -23,8 +23,18 @@ from .filters import (
     matches,
     rules_of,
 )
-from .findings import CLEANUP, Change, Finding, remove_card, without
-from .lists import native_list, title_of
+from .findings import (
+    CLEANUP,
+    Advice,
+    Change,
+    Finding,
+    Kind,
+    Snippet,
+    remove_card,
+    without,
+)
+from .helpers import template_helper
+from .lists import GROUPS, native_list, title_of
 from .neutral import as_list
 from .rules import CardRule, Config, Deprecation, Rules, is_since
 from .snapshot import Entity, Resource, Snapshot
@@ -43,7 +53,10 @@ _TEMPORARY_DOMAINS = {"geo_location"}
 # A template which watches more entities than this is worth a look.
 _MANY_ENTITIES = 50
 _LONG_HISTORY = 72
+_SHORT_HISTORY = 24
 _LARGE_FILE = 500_000
+# More names would not help to recognize the problem.
+_MANY_NAMES = 5
 # Two cards with this share of common entities show the same.
 _SAME_CARD = 0.8
 _SAME_CARD_ENTITIES = 5
@@ -202,6 +215,7 @@ class Checker:
             }
             if words:
                 states = {word: self.rules.state_words[word] for word in words}
+                change = _translate_states(states)
                 yield Finding(
                     "state_word",
                     Group.ERROR,
@@ -212,9 +226,30 @@ class Checker:
                         "word": ", ".join(sorted(words)),
                         "state": ", ".join(sorted(set(states.values()))),
                     },
-                    edits=[(node.path, _translate_states(states))],
+                    edits=[(node.path, change)],
                     decision=CLEANUP,
+                    advice=self._effect(node, change(node.config)[0]),
                 )
+
+    def _effect(self, node: Node, new: Config) -> list[Advice]:
+        """Return which entities a corrected filter hides or shows right now."""
+        if (old := self._selections.get(node.path)) is None or old.template:
+            return []
+        now = set(evaluate(new, self.snapshot).current)
+        return [
+            Advice(key, {"entities": self._names(items)})
+            for key, items in (
+                ("wrongly_shown", set(old.current) - now),
+                ("wrongly_hidden", now - set(old.current)),
+            )
+            if items
+        ]
+
+    def _names(self, entities: Iterable[str]) -> str:
+        """Return the names of some entities."""
+        names = sorted(map(self.snapshot.name, entities))
+        more = f" (+{len(names) - _MANY_NAMES})" if len(names) > _MANY_NAMES else ""
+        return ", ".join(names[:_MANY_NAMES]) + more
 
     def _words(self, rule: Config) -> Iterator[str]:
         """Yield all states of a rule which no entity can have."""
@@ -600,6 +635,7 @@ class Checker:
                 if use is None or len(use.entities) <= _MANY_ENTITIES:
                     continue
                 rate = self.snapshot.rate(use.entities) + use.time
+                helper = template_helper(node, path, text, is_list=bool(use.result))
                 yield Finding(
                     "template_load_time" if use.time else "template_load",
                     Group.LOAD,
@@ -611,6 +647,13 @@ class Checker:
                         "count": str(len(use.entities)),
                         "rate": f"{rate:.0f}",
                     },
+                    advice=[Advice("helper" if helper else "no_helper")],
+                    snippets=[
+                        Snippet(kind, Place.of(node), code)
+                        for kind, code in zip(
+                            (Kind.HELPER, Kind.CARD), helper or (), strict=False
+                        )
+                    ],
                 )
 
     def _history(self) -> Iterator[Finding]:
@@ -630,14 +673,15 @@ class Checker:
             new = None
             if node.type == "history-graph" and statistics:
                 new = _statistics_graph(node.config, hours)
+            shorter = _with(hours_to_show=_SHORT_HISTORY)
             yield Finding(
-                "history_long",
+                "history_long" if new else "history_shorter",
                 Group.LOAD,
                 Certainty.CERTAIN,
                 Effort.NONE if new else Effort.LOW,
                 [Place.of(node)],
                 {"hours": f"{hours:g}", "count": str(len(entities))},
-                edits=[(node.path, _use_statistics(hours))] if new else [],
+                edits=[(node.path, _use_statistics(hours) if new else shorter)],
                 decision=f"history_long_{checksum(node.config)[:8]}" if new else None,
                 before=[node.config],
                 after=[new] if new else [],
@@ -645,22 +689,74 @@ class Checker:
 
     def _many_filters(self) -> Iterator[Finding]:
         """Find views in which many cards look at all entities."""
-        views = Counter(node.view_title for node in self._nodes if node.type == FILTER)
-        many = {view: count for view, count in views.items() if count >= _MANY_FILTERS}
+        views: dict[int, list[Node]] = {}
+        for node in self._nodes:
+            if node.type == FILTER:
+                views.setdefault(node.view, []).append(node)
+        many = [nodes for nodes in views.values() if len(nodes) >= _MANY_FILTERS]
         if many:
+            # The same suggestions as for the single cards, but all at once
+            better = {
+                path: finding
+                for check in (
+                    self._empty_filters,
+                    self._merged_filters,
+                    self._device_filters,
+                    self._fixed_filters,
+                )
+                for finding in check()
+                for path, _ in finding.edits
+            }
+            nodes = [node for group in many for node in group]
+            paths = {node.path for node in nodes}
+            edits = [
+                edit
+                for finding in {id(item): item for item in better.values()}.values()
+                for edit in finding.edits
+                if edit[0] in paths
+            ]
             rate = sum((self.snapshot.changes or {}).values())
             yield Finding(
                 "filter_load",
                 Group.LOAD,
                 Certainty.CERTAIN if self.snapshot.changes else Certainty.LIKELY,
                 Effort.LOW,
-                [Place(view, FILTER, str(count)) for view, count in many.items()],
+                [
+                    Place(group[0].view_title, FILTER, str(len(group)), group[0].view)
+                    for group in many
+                ],
                 {
-                    "count": str(sum(views.values())),
+                    "count": str(sum(map(len, views.values()))),
                     "entities": str(len(self.snapshot.entities)),
                     "rate": f"{rate:.0f}",
                 },
+                edits=edits,
+                advice=[
+                    self._filter_advice(node, node.path in better) for node in nodes
+                ],
             )
+
+    def _filter_advice(self, node: Node, replaceable: bool) -> Advice:
+        """Return what to do with a single filter card."""
+        selection = self._selections.get(node.path)
+        rules = filters_of(node.config, "include")
+        if replaceable:
+            key = "filter_replace"
+        elif selection is None:
+            key = "filter_keep"
+        elif selection.template:
+            key = "filter_template"
+        elif rules and all(GROUPS & set(map(base_name, rule)) for rule in rules):
+            key = "filter_group"
+        elif len(selection.possible) > _SHORT_LIST:
+            key = "filter_many"
+        else:
+            key = "filter_keep"
+        count = str(len(selection.possible)) if selection else "?"
+        name = title_of(node.config) or str(
+            (node.config.get("card") or {}).get("type") or node.type
+        )
+        return Advice(key, {"view": node.view_title, "card": name, "count": count})
 
     def _resources(self) -> Iterator[Finding]:
         """Find additional files which are not needed, or very large."""
@@ -693,7 +789,24 @@ class Checker:
             Effort.LOW,
             [],
             {"file": resource.url.partition("?")[0], "size": size},
+            advice=self._users(resource) if key == "resource_large" else [],
         )
+
+    def _users(self, resource: Resource) -> list[Advice]:
+        """Return which cards of this dashboard need a file."""
+        elements = resource.elements or ()
+        users = Counter(
+            (node.view_title, element)
+            for node in self._nodes
+            if (element := node.type.removeprefix("custom:")) != node.type
+            and element in elements
+        )
+        if not users:
+            return [Advice("used_elsewhere")]
+        cards = ", ".join(
+            f"{view} > {card} ({count})" for (view, card), count in users.items()
+        )
+        return [Advice("used_by", {"cards": cards})]
 
     def _is_used(self, resource: Resource, used: set[str]) -> bool | None:
         """Return if any dashboard uses a file, None if nobody can know."""

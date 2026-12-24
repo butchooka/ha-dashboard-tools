@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Dashboard Tools",
-        "description": "Checks dashboards, and rebuilds them if you like: simpler, with less load, or with other cards.\n\nThe result is always a new dashboard. The original only changes if you explicitly apply a suggestion to it in the report."
+        "description": "Checks dashboards, and rebuilds them if you like: simpler, with less load, or with other cards.\n\nThe result is always a new dashboard. The original only changes if you explicitly apply a suggestion to it."
       }
     }
   },
@@ -23,7 +23,7 @@
             "goal": "Goal"
           },
           "data_description": {
-            "source": "The assistant only reads it. You can change it later in the report, one by one and after a question."
+            "source": "The assistant only changes it if a suggestion is explicitly applied."
           }
         },
         "card_missing": {
@@ -41,11 +41,14 @@
             "yaml": "Show YAML to copy",
             "details": "Show details",
             "user": "Other selection",
-            "accept": "Accept findings"
+            "accept": "Accept findings",
+            "solve": "Solve findings one by one",
+            "undo": "Take back the last change"
           },
           "menu_option_descriptions": {
             "target": "With all recommendations, to compare and decide",
-            "yaml": "With all recommendations, to paste into a dashboard of your own"
+            "yaml": "With all recommendations, to paste into a dashboard of your own",
+            "solve": "With YAML to replace, or apply it directly to the original"
           }
         },
         "details": {
@@ -131,6 +134,29 @@
             "days": "Only for \"Postponed\". After that, the finding appears again.",
             "note": "Appears in the report, for example why something should stay. Not for open findings."
           }
+        },
+        "solve": {
+          "title": "Choose a finding",
+          "description": "The solution and the matching YAML follow.",
+          "data": {
+            "finding": "Finding"
+          }
+        },
+        "solution": {
+          "title": "Solution",
+          "description": "**{title}**\n\n{finding}\n\n{code}",
+          "data": {
+            "code": "YAML",
+            "action": "What next?"
+          },
+          "data_description": {
+            "code": "To copy. Changes here have no effect.",
+            "action": "\"Apply to the original now\" changes the dashboard immediately. You can take it back at the result."
+          }
+        },
+        "undo": {
+          "title": "Take back the last change",
+          "description": "Take back this change of the original?\n\n{title}"
         }
       },
       "progress": {
@@ -142,7 +168,8 @@
       },
       "error": {
         "invalid_address": "Enter only the address: lowercase letters, digits, and hyphens.",
-        "original_address": "This is the address of the original. Use another dashboard."
+        "original_address": "This is the address of the original. Use another dashboard.",
+        "not_applied": "Not applied, the original has changed in the meantime. Please start the assistant again."
       },
       "abort": {
         "not_loaded": "The integration is not loaded yet. Try again later.",
@@ -285,7 +312,8 @@
         "defaults": "Needless default values",
         "empty_values": "Empty entries",
         "same_as_entity": "Name or icon set twice",
-        "no_path": "View without an address of its own"
+        "no_path": "View without an address of its own",
+        "history_shorter": "Long history chart"
       }
     },
     "finding_reason": {
@@ -330,14 +358,15 @@
         "defaults": "These entries change nothing, because they are the default: `[keys]` (found: [count])",
         "empty_values": "Keys without a value: `[keys]` (found: [count])",
         "same_as_entity": "These entries are the same as for the entity itself: `[keys]` (found: [count])",
-        "no_path": "Without `path`, the link changes as soon as views are moved."
+        "no_path": "Without `path`, the link changes as soon as views are moved.",
+        "history_shorter": "The chart loads every single change of the last [hours] hours. At least one entity has no long-term statistics, or the card cannot be replaced automatically."
       }
     },
     "finding_fix": {
       "options": {
         "filter_empty": "Delete the card.",
         "filter_rule_empty": "Check the rule, and delete it if it is not needed any more.",
-        "state_word": "Enter `[state]`.",
+        "state_word": "Enter `[state]`. Or rename the key `state` to `state_translated`, then the card compares with the displayed word.",
         "unknown_key": "Delete it, or move it to the right place.",
         "entity_missing": "Delete the card or row, or enter the new entity.",
         "cards_at_once": "Show each one only for the right orientation of the screen. Please check that portrait and landscape are assigned correctly.",
@@ -351,10 +380,10 @@
         "orphaned": "Replace it with a native or a maintained card, before it stops working.",
         "custom_cards_states": "Check each of these cards after the update.",
         "masonry": "Switch to sections.",
-        "template_load": "Create a template helper, then it is calculated only once. Or look at less entities.",
-        "template_load_time": "Create a template helper, then it is calculated only once. Or look at less entities.",
+        "template_load": "Move the template to a sensor, then it is calculated only once. Or look at less entities.",
+        "template_load_time": "Move the template to a sensor, then it is calculated only once. Or look at less entities.",
         "history_long": "Use a statistics chart. It only loads one value per hour or day.",
-        "filter_load": "Replace filters for short, fixed lists with native cards.",
+        "filter_load": "Replace the filters which are listed as replaceable below with native cards.",
         "resource_twice": "Delete one entry in **Settings > Dashboards > Resources**.",
         "resource_unused": "Uninstall it in the Marketplace, or delete the resource.",
         "resource_unused_integration": "Nothing to do. Some integrations have an option to turn off the card.",
@@ -375,7 +404,8 @@
         "defaults": "Delete them.",
         "empty_values": "Delete them.",
         "same_as_entity": "Delete them. Later changes of the entity then also apply here.",
-        "no_path": "Add `path`."
+        "no_path": "Add `path`.",
+        "history_shorter": "Shorten it to 24 hours."
       }
     },
     "finding_loss": {
@@ -392,7 +422,9 @@
         "filter_fixed_tiles": "The order is fixed. Add new entities by hand.",
         "exclude_useless": "New entities with these properties are not excluded any more.",
         "single_use_native": "Depending on the card, some functions are missing.",
-        "fixed_color": "Your own color."
+        "fixed_color": "Your own color.",
+        "history_shorter": "Older values are only visible in the history of the entity.",
+        "filter_load": "Only for replaced cards: new devices do not appear on their own any more, sorting by value and limits can be missing."
       }
     },
     "question": {
@@ -533,7 +565,9 @@
         "undo": "Take back the last change",
         "undo_confirm": "Take back this change of the original? [title]",
         "undo_changed": "The view was changed since then, so the last change cannot be taken back automatically any more.",
-        "date_format": "%Y-%m-%d"
+        "date_format": "%Y-%m-%d",
+        "code": "Show YAML to replace",
+        "code_in_dialog": "The integration shows the YAML for each card under **Check or convert a dashboard** > **Solve findings one by one**."
       }
     },
     "alternative": {
@@ -554,6 +588,39 @@
         "open": "Open",
         "accepted": "Accepted",
         "snoozed": "Postponed"
+      }
+    },
+    "advice": {
+      "options": {
+        "wrongly_shown": "The rule should hide this right now, but it is visible: [entities]",
+        "wrongly_hidden": "This should be visible right now, but it is missing: [entities]",
+        "helper": "The prepared sensor only calculates every 5 minutes, and once for all browsers. Create the sensor first, then change the card. A delay of up to 5 minutes is normal.",
+        "no_helper": "The template uses values which only the card knows, so there is no prepared sensor for it.",
+        "filter_replace": "[view] > [card]: replaceable, [count] entities",
+        "filter_template": "[view] > [card]: keep. A template chooses the entities",
+        "filter_group": "[view] > [card]: keep. Finds new devices by area, floor, label, or group",
+        "filter_many": "[view] > [card]: keep, [count] entities are too many for a fixed list. If it is rarely needed, move it to a subview: only the open view calculates",
+        "filter_keep": "[view] > [card]: keep. Native cards cannot do exactly the same as these rules or settings",
+        "used_by": "Used in this dashboard by: [cards]",
+        "used_elsewhere": "This dashboard does not use the file, but another one might."
+      }
+    },
+    "snippet": {
+      "options": {
+        "card": "Edit the card, choose **Show code editor**, and replace everything with this YAML.",
+        "several": "Edit the card, choose **Show code editor**, and replace everything with this YAML. A grid holds the new cards together.",
+        "badge": "Edit the badge, choose **Show code editor**, and replace everything with this YAML.",
+        "remove": "Delete this card.",
+        "view": "Edit the view, choose **Edit in YAML** in the menu, and replace everything with this YAML.",
+        "helper": "Add this YAML to `configuration.yaml`. If there already is `template:`, only add the lines below it. Restart Home Assistant afterwards."
+      }
+    },
+    "solution": {
+      "options": {
+        "next": "Show the next step",
+        "back": "Back to the result",
+        "apply": "Apply to the original now",
+        "accept": "Leave it and accept"
       }
     }
   },

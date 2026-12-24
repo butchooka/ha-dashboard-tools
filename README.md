@@ -15,6 +15,7 @@ Dashboard Tools checks your dashboards for errors, load, and outdated settings, 
 - **Nothing disappears silently:** the report lists everything that is missing, different, or unknown. For each lost function, it names the affected cards and an alternative.
 - **Warnings of rooms stay:** open windows and motion of an area card are also on the room cards of Mushroom and Bubble Card, or on request together at the top or in a view of their own.
 - **Work on the findings:** buttons in the report edit, accept, or postpone each finding for 30 days. Many suggestions can be applied directly to the original, and taken back.
+- **Solve one by one:** For each finding, the assistant shows the solution and the YAML to replace the card, or applies it directly after a confirmation. This needs no new dashboard.
 - **Links** lead to the new dashboard instead of the old one.
 - Only native cards for decisions and report, set up completely in the user interface. English and German.
 
@@ -64,6 +65,18 @@ If you change the new dashboard by hand before you finish, it is not overwritten
 - **Check again** reads the original immediately, for example after changes of entities. The load is not measured again, **Calculate again** of the project does that.
 
 These buttons only work for administrators. Accepted and postponed findings belong to their dashboard, and stay after **Finish**, until the integration is removed. Dashboards from YAML files can only be changed by hand.
+
+### Solve findings one by one
+
+At the result of a check, select **Solve findings one by one** and then a finding. You see the solution, the place, and the YAML of the finished card:
+
+- **By hand:** copy the YAML, edit the card, select **Show code editor**, and replace everything. **Show the next step** continues if there are several cards.
+- **Apply to the original now** changes the dashboard immediately. Afterwards, the result offers **Take back the last change**.
+- **Leave it and accept** hides the finding from now on.
+
+With many filter cards, you see for each one if it can be replaced, and why others should stay. For expensive templates, there is a prepared template sensor for `configuration.yaml` and the matching card. These two steps only work by hand.
+
+Short YAML is also in the report, folded.
 
 ### YAML to copy
 

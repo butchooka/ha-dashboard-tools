@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Dashboard-Werkzeuge",
-        "description": "Prüft Dashboards und baut sie auf Wunsch um: einfacher, sparsamer oder mit anderen Karten.\n\nDas Ergebnis landet immer in einem neuen Dashboard. Das Original ändert sich nur, wenn im Bericht ein Vorschlag ausdrücklich dort angewendet wird."
+        "description": "Prüft Dashboards und baut sie auf Wunsch um: einfacher, sparsamer oder mit anderen Karten.\n\nDas Ergebnis landet immer in einem neuen Dashboard. Das Original ändert sich nur, wenn ein Vorschlag ausdrücklich dort angewendet wird."
       }
     }
   },
@@ -23,7 +23,7 @@
             "goal": "Ziel"
           },
           "data_description": {
-            "source": "Der Assistent liest es nur. Ändern lässt es sich später im Bericht, einzeln und nach Rückfrage."
+            "source": "Der Assistent ändert es nur, wenn ein Vorschlag ausdrücklich angewendet wird."
           }
         },
         "card_missing": {
@@ -41,11 +41,14 @@
             "yaml": "YAML zum Kopieren anzeigen",
             "details": "Einzelheiten ansehen",
             "user": "Andere Auswahl",
-            "accept": "Befunde akzeptieren"
+            "accept": "Befunde akzeptieren",
+            "solve": "Befunde einzeln lösen",
+            "undo": "Letzte Änderung zurücknehmen"
           },
           "menu_option_descriptions": {
             "target": "Mit allen Empfehlungen, zum Vergleichen und Entscheiden",
-            "yaml": "Mit allen Empfehlungen, zum Einfügen in ein eigenes Dashboard"
+            "yaml": "Mit allen Empfehlungen, zum Einfügen in ein eigenes Dashboard",
+            "solve": "Mit YAML zum Ersetzen, oder direkt im Original anwenden"
           }
         },
         "details": {
@@ -131,6 +134,29 @@
             "days": "Gilt nur für „Zurückgestellt“. Danach erscheint der Befund wieder.",
             "note": "Steht im Bericht, zum Beispiel warum etwas so bleiben soll. Gilt nicht für offene Befunde."
           }
+        },
+        "solve": {
+          "title": "Befund auswählen",
+          "description": "Danach erscheinen die Lösung und das passende YAML.",
+          "data": {
+            "finding": "Befund"
+          }
+        },
+        "solution": {
+          "title": "Lösung",
+          "description": "**{title}**\n\n{finding}\n\n{code}",
+          "data": {
+            "code": "YAML",
+            "action": "Wie weiter?"
+          },
+          "data_description": {
+            "code": "Zum Kopieren. Änderungen hier haben keine Wirkung.",
+            "action": "„Jetzt im Original anwenden“ ändert das Dashboard sofort. Das lässt sich beim Ergebnis zurücknehmen."
+          }
+        },
+        "undo": {
+          "title": "Letzte Änderung zurücknehmen",
+          "description": "Diese Änderung im Original zurücknehmen?\n\n{title}"
         }
       },
       "progress": {
@@ -142,7 +168,8 @@
       },
       "error": {
         "invalid_address": "Nur die Adresse eingeben: Kleinbuchstaben ohne Umlaute, Ziffern und Bindestriche.",
-        "original_address": "Das ist die Adresse des Originals. Bitte ein anderes Dashboard nehmen."
+        "original_address": "Das ist die Adresse des Originals. Bitte ein anderes Dashboard nehmen.",
+        "not_applied": "Nicht angewendet, das Original wurde inzwischen geändert. Den Assistenten bitte neu starten."
       },
       "abort": {
         "not_loaded": "Die Integration ist noch nicht geladen. Später noch einmal versuchen.",
@@ -285,7 +312,8 @@
         "defaults": "Überflüssige Standardwerte",
         "empty_values": "Leere Einträge",
         "same_as_entity": "Name oder Symbol doppelt festgelegt",
-        "no_path": "Ansicht ohne eigene Adresse"
+        "no_path": "Ansicht ohne eigene Adresse",
+        "history_shorter": "Langes Verlaufsdiagramm"
       }
     },
     "finding_reason": {
@@ -330,14 +358,15 @@
         "defaults": "Diese Einträge ändern nichts, weil sie dem Standard entsprechen: `[keys]` (Fundstellen: [count])",
         "empty_values": "Schlüssel ohne Wert: `[keys]` (Fundstellen: [count])",
         "same_as_entity": "Diese Einträge sind gleich wie bei der Entität selbst: `[keys]` (Fundstellen: [count])",
-        "no_path": "Ohne `path` ändert sich der Link, sobald Ansichten verschoben werden."
+        "no_path": "Ohne `path` ändert sich der Link, sobald Ansichten verschoben werden.",
+        "history_shorter": "Das Diagramm lädt jede einzelne Änderung der letzten [hours] Stunden. Mindestens eine Entität hat keine Langzeitstatistik, oder die Karte lässt sich nicht automatisch ersetzen."
       }
     },
     "finding_fix": {
       "options": {
         "filter_empty": "Karte löschen.",
         "filter_rule_empty": "Regel prüfen und löschen, wenn sie nicht mehr gebraucht wird.",
-        "state_word": "`[state]` eintragen.",
+        "state_word": "`[state]` eintragen. Oder den Schlüssel `state` in `state_translated` umbenennen, dann vergleicht die Karte mit dem angezeigten Wort.",
         "unknown_key": "Löschen, oder an die richtige Stelle verschieben.",
         "entity_missing": "Karte oder Zeile löschen, oder die neue Entität eintragen.",
         "cards_at_once": "Jede nur bei passender Ausrichtung des Bildschirms anzeigen. Bitte prüfen, ob Hoch- und Querformat richtig zugeordnet sind.",
@@ -351,10 +380,10 @@
         "orphaned": "Durch eine native oder eine gepflegte Karte ersetzen, bevor sie nicht mehr funktioniert.",
         "custom_cards_states": "Nach dem Update jede dieser Karten einmal prüfen.",
         "masonry": "Auf Abschnitte umstellen.",
-        "template_load": "Als Template-Helfer anlegen, dann wird es nur einmal berechnet. Oder weniger Entitäten abfragen.",
-        "template_load_time": "Als Template-Helfer anlegen, dann wird es nur einmal berechnet. Oder weniger Entitäten abfragen.",
+        "template_load": "Das Template in einen Sensor verschieben, dann wird es nur einmal berechnet. Oder weniger Entitäten abfragen.",
+        "template_load_time": "Das Template in einen Sensor verschieben, dann wird es nur einmal berechnet. Oder weniger Entitäten abfragen.",
         "history_long": "Statistikdiagramm verwenden. Es lädt nur einen Wert je Stunde oder Tag.",
-        "filter_load": "Filter für kurze, feste Listen durch native Karten ersetzen.",
+        "filter_load": "Die unten als ersetzbar genannten Filter durch native Karten ersetzen.",
         "resource_twice": "Unter **Einstellungen > Dashboards > Ressourcen** einen Eintrag löschen.",
         "resource_unused": "Im Marketplace deinstallieren, oder die Ressource löschen.",
         "resource_unused_integration": "Nichts nötig. Manche Integrationen haben eine Option, die Karte abzuschalten.",
@@ -375,7 +404,8 @@
         "defaults": "Löschen.",
         "empty_values": "Löschen.",
         "same_as_entity": "Löschen. Spätere Änderungen an der Entität gelten dann auch hier.",
-        "no_path": "`path` ergänzen."
+        "no_path": "`path` ergänzen.",
+        "history_shorter": "Auf 24 Stunden verkürzen."
       }
     },
     "finding_loss": {
@@ -392,7 +422,9 @@
         "filter_fixed_tiles": "Die Reihenfolge ist fest. Neue Entitäten von Hand ergänzen.",
         "exclude_useless": "Neue Entitäten mit diesen Eigenschaften werden dann nicht mehr ausgeschlossen.",
         "single_use_native": "Je nach Karte fehlen einzelne Funktionen.",
-        "fixed_color": "Die eigene Farbe."
+        "fixed_color": "Die eigene Farbe.",
+        "history_shorter": "Ältere Werte sind nur noch im Verlauf der Entität zu sehen.",
+        "filter_load": "Nur bei ersetzten Karten: Neue Geräte erscheinen nicht mehr von selbst, Sortierung nach Wert und Grenzwerte können entfallen."
       }
     },
     "question": {
@@ -533,7 +565,9 @@
         "undo": "Letzte Änderung zurücknehmen",
         "undo_confirm": "Diese Änderung im Original zurücknehmen? [title]",
         "undo_changed": "Die betroffene Ansicht wurde seitdem geändert. Die letzte Änderung lässt sich deshalb nicht mehr automatisch zurücknehmen.",
-        "date_format": "%d.%m.%Y"
+        "date_format": "%d.%m.%Y",
+        "code": "YAML zum Ersetzen anzeigen",
+        "code_in_dialog": "Das YAML für jede Karte zeigt die Integration unter **Dashboard prüfen oder umwandeln** > **Befunde einzeln lösen**."
       }
     },
     "alternative": {
@@ -554,6 +588,39 @@
         "open": "Offen",
         "accepted": "Akzeptiert",
         "snoozed": "Zurückgestellt"
+      }
+    },
+    "advice": {
+      "options": {
+        "wrongly_shown": "Durch die Regel sollte das jetzt ausgeblendet sein, wird aber angezeigt: [entities]",
+        "wrongly_hidden": "Das sollte jetzt angezeigt werden, fehlt aber: [entities]",
+        "helper": "Der fertige Sensor rechnet nur alle 5 Minuten und einmal für alle Browser. Erst den Sensor anlegen, dann die Karte ändern. Bis zu 5 Minuten Verzögerung sind normal.",
+        "no_helper": "Das Template verwendet Werte, die nur die Karte kennt. Deshalb gibt es keinen fertigen Sensor dafür.",
+        "filter_replace": "[view] > [card]: ersetzbar, [count] Entitäten",
+        "filter_template": "[view] > [card]: behalten. Ein Template wählt die Entitäten aus",
+        "filter_group": "[view] > [card]: behalten. Findet neue Geräte über Bereich, Etage, Label oder Gruppe",
+        "filter_many": "[view] > [card]: behalten, [count] Entitäten sind zu viele für eine feste Liste. Wird sie selten gebraucht, in eine Unteransicht legen: Nur die geöffnete Ansicht rechnet",
+        "filter_keep": "[view] > [card]: behalten. Native Karten können diese Regeln oder Einstellungen nicht genau nachbilden",
+        "used_by": "In diesem Dashboard verwendet von: [cards]",
+        "used_elsewhere": "Dieses Dashboard verwendet die Datei nicht, aber möglicherweise ein anderes."
+      }
+    },
+    "snippet": {
+      "options": {
+        "card": "Karte bearbeiten, **Code-Editor anzeigen** wählen und alles durch dieses YAML ersetzen.",
+        "several": "Karte bearbeiten, **Code-Editor anzeigen** wählen und alles durch dieses YAML ersetzen. Ein Raster fasst die neuen Karten zusammen.",
+        "badge": "Badge bearbeiten, **Code-Editor anzeigen** wählen und alles durch dieses YAML ersetzen.",
+        "remove": "Diese Karte löschen.",
+        "view": "Ansicht bearbeiten, im Menü **In YAML bearbeiten** wählen und alles durch dieses YAML ersetzen.",
+        "helper": "Dieses YAML in die `configuration.yaml` einfügen. Gibt es dort schon `template:`, nur die Zeilen darunter ergänzen. Danach Home Assistant neu starten."
+      }
+    },
+    "solution": {
+      "options": {
+        "next": "Nächsten Schritt zeigen",
+        "back": "Zurück zum Ergebnis",
+        "apply": "Jetzt im Original anwenden",
+        "accept": "So lassen und akzeptieren"
       }
     }
   },
