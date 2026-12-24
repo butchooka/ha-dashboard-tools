@@ -9,9 +9,6 @@ from .rules import Config
 from .snapshot import Snapshot
 from .walk import Path, entity_ids, relink
 
-# A matter of taste, so nothing changes without being asked for.
-_KEEP = {"masonry"}
-
 
 def optimize(
     source: Config,
@@ -51,7 +48,7 @@ def optimize(
                 kind,
                 options,
                 place,
-                recommended=int(first.key not in _KEEP),
+                recommended=1,
                 **placeholders,
             )
         if option is not None and option.key == "suggestion":

@@ -1,9 +1,7 @@
 """Fixtures for the Dashboard Tools tests."""
 
-from collections.abc import Generator
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
@@ -38,10 +36,3 @@ async def client(
     await create_dashboard(result, SOURCE, "Example home", HOME)
     await create_dashboard(result, TARGET, "New home")
     return result
-
-
-@pytest.fixture(autouse=True)
-def short_measurement() -> Generator[None]:
-    """Do not wait for changes of states."""
-    with patch("custom_components.dashboard_tools.config_flow.MEASURE_SECONDS", 0.01):
-        yield

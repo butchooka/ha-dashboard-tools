@@ -1,9 +1,11 @@
 """What a check has found, and how a dashboard changes with it."""
 
-from collections.abc import Callable, Iterable
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
+import json
 from typing import Any
 
 from .const import Certainty, Effort, Group
@@ -16,6 +18,8 @@ type Change = Callable[[Config], list[Config]]
 
 # All corrections which nobody can see are one decision.
 CLEANUP = "cleanup"
+# Longer values would make the table hard to read.
+_LONG_VALUE = 100
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +39,6 @@ class Kind(StrEnum):
     BADGE = "badge"
     REMOVE = "remove"
     VIEW = "view"
-    HELPER = "helper"
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,9 +51,22 @@ class Snippet:
     code: Any = None
 
 
+@dataclass(frozen=True, slots=True)
+class Row:
+    """A single difference between now and later."""
+
+    # Where it is inside of the card, empty for the card itself
+    where: str
+    # None if there is nothing on this side
+    old: str | None
+    new: str | None
+    # Equal differences in several cards are one row.
+    count: int = 1
+
+
 @dataclass(slots=True)
 class Finding:
-    """A problem, or something that can be simpler."""
+    """A problem, or something that will change."""
 
     # Key of the texts
     key: str
@@ -71,12 +87,14 @@ class Finding:
     # Both depend on the current states, so they are no part of the fingerprint.
     advice: list[Advice] = field(default_factory=list)
     snippets: list[Snippet] = field(default_factory=list)
+    # Now and later side by side
+    rows: list[Row] = field(default_factory=list)
 
     @property
     def fingerprint(self) -> str:
         """Return something by which an accepted finding is recognized later.
 
-        Numbers such as the measured load change by themselves, so they do not count.
+        Numbers can change by themselves, so they do not count.
         With another card, it is a new finding.
         """
         details = {
@@ -140,6 +158,72 @@ def snippets_of(config: Config, finding: Finding) -> list[Snippet]:
         else:
             result.append(Snippet(Kind.SEVERAL, place, _together(cards)))
     return result
+
+
+def rows_of(config: Config, finding: Finding) -> list[Row]:
+    """Return what the suggestion changes, value by value."""
+    rows: Counter[Row] = Counter()
+    for path, change in finding.edits:
+        old = get(config, path)
+        new = change(deepcopy(old))
+        if len(new) == 1:
+            rows.update(_differences(old, new[0]))
+        else:
+            rows[Row("", _short(old), None)] += 1
+            rows.update(Row("", None, _short(card)) for card in new)
+    return [replace(row, count=count) for row, count in rows.items()]
+
+
+def _differences(old: Any, new: Any, where: str = "") -> Iterator[Row]:
+    """Yield all values which are different."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        added = [key for key in new if key not in old]
+        for key, value in old.items():
+            if key in new:
+                if isinstance(value, dict | list) and isinstance(new[key], type(value)):
+                    yield from _differences(value, new[key], _join(where, key))
+                elif value != new[key]:
+                    yield Row(where, _entry(key, value), _entry(key, new[key]))
+                continue
+            # The same value with another name
+            other = next((item for item in added if new[item] == value), None)
+            if other is None:
+                yield Row(where, _entry(key, value), None)
+            else:
+                added.remove(other)
+                yield Row(where, f"{key}:", f"{other}:")
+        for key in added:
+            yield Row(where, None, _entry(key, new[key]))
+    elif isinstance(old, list) and isinstance(new, list):
+        if len(old) == len(new):
+            for number, (one, other) in enumerate(zip(old, new, strict=True), 1):
+                yield from _differences(one, other, _join(where, number))
+            return
+        for item in old:
+            if item not in new:
+                yield Row(where, _short(item), None)
+        for item in new:
+            if item not in old:
+                yield Row(where, None, _short(item))
+    elif old != new:
+        yield Row(where, _short(old), _short(new))
+
+
+def _join(where: str, key: object) -> str:
+    """Return the place of a value inside of another one."""
+    return f"{where} > {key}" if where else str(key)
+
+
+def _entry(key: str, value: Any) -> str:
+    """Return a key with its value in one line."""
+    return f"{key}: {_short(value)}"
+
+
+def _short(value: Any) -> str:
+    """Return a value in one line which fits into a table."""
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    text = " ".join(text.split())
+    return text if len(text) <= _LONG_VALUE else f"{text[: _LONG_VALUE - 1]}…"
 
 
 def _outermost(path: Path) -> Path:

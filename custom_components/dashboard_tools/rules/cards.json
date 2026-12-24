@@ -64,47 +64,35 @@
       "functions": ["confirmation", "custom_fields", "hidden", "icon_press_action", "icon_release_action", "label", "lock", "press_action", "protect", "release_action", "show_label", "show_last_changed", "show_live_stream", "state", "state_display", "template"]
     },
     "custom:mini-graph-card": {
-      "repository": "kalkih/mini-graph-card",
-      "native": "sensor",
-      "history": true
+      "repository": "kalkih/mini-graph-card"
     },
     "custom:apexcharts-card": {
-      "repository": "RomRider/apexcharts-card",
-      "native": "statistics-graph",
-      "history": true
+      "repository": "RomRider/apexcharts-card"
     },
     "custom:history-explorer-card": {
-      "repository": "alexarch21/history-explorer-card",
-      "native": "history-graph",
-      "history": true
+      "repository": "alexarch21/history-explorer-card"
     },
     "custom:simple-thermostat": {
-      "repository": "nervetattoo/simple-thermostat",
-      "native": "thermostat"
+      "repository": "nervetattoo/simple-thermostat"
     },
     "custom:mini-media-player": {
-      "repository": "kalkih/mini-media-player",
-      "native": "media-control"
+      "repository": "kalkih/mini-media-player"
     },
     "custom:multiple-entity-row": {
-      "repository": "benct/lovelace-multiple-entity-row",
-      "native": "entities"
+      "repository": "benct/lovelace-multiple-entity-row"
     },
     "custom:slider-entity-row": {
-      "repository": "thomasloven/lovelace-slider-entity-row",
-      "native": "tile"
+      "repository": "thomasloven/lovelace-slider-entity-row"
     },
     "custom:layout-card": {
       "repository": "thomasloven/lovelace-layout-card",
       "kind": "container",
-      "children": "cards",
-      "native": "grid"
+      "children": "cards"
     },
     "custom:stack-in-card": {
       "repository": "custom-cards/stack-in-card",
       "kind": "container",
-      "children": "cards",
-      "native": "vertical-stack"
+      "children": "cards"
     },
     "custom:mod-card": {
       "kind": "container",
@@ -123,18 +111,10 @@
       "kind": "container",
       "children": "cards"
     },
-    "custom:weather-chart-card": {
-      "native": "weather-forecast"
-    },
-    "custom:clock-weather-card": {
-      "native": "weather-forecast"
-    },
-    "custom:digital-clock": {
-      "native": "clock"
-    },
-    "custom:template-entity-row": {
-      "native": "entities"
-    }
+    "custom:weather-chart-card": {},
+    "custom:clock-weather-card": {},
+    "custom:digital-clock": {},
+    "custom:template-entity-row": {}
   },
   "deprecated": [
     {
@@ -142,26 +122,11 @@
       "key": "service_data",
       "use": "data",
       "nested": true,
+      "version": "1.1.6",
       "source": "https://github.com/ExperienceLovelace/ha-floorplan/blob/master/src/components/floorplan/lib/floorplan-config.ts"
     }
   ],
   "extension_keys": ["card_mod", "uix", "decluttering_template", "entity_id"],
-  "extensions": {
-    "card-mod": ["card_mod"],
-    "uix": ["uix"],
-    "browser_mod": [],
-    "browser-mod": [],
-    "kiosk-mode": [],
-    "kiosk_mode": [],
-    "swipe-navigation": [],
-    "my-slider": [],
-    "state-switch": [],
-    "custom-brand-icons": [],
-    "material-symbols": [],
-    "hass-hue-icons": [],
-    "fontawesome": [],
-    "config-template-card": []
-  },
   "state_words": {
     "unavailable": ["Nicht verfügbar", "Unavailable", "nicht verfügbar"],
     "unknown": ["Unbekannt", "Unknown", "unbekannt"],

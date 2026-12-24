@@ -29,12 +29,12 @@ from .const import (
 )
 from .convert import Converter, Result
 from .decisions import Decision
-from .findings import Finding, apply, snippets_of
+from .findings import Finding, rows_of, snippets_of
 from .optimize import optimize
-from .report import finding_label, question_title
+from .report import question_title
 from .rules import Config, Rules
 from .snapshot import Snapshot
-from .store import Acceptance, AppliedChange, ProjectStore, Saved, SavedDecision
+from .store import Acceptance, ProjectStore, Saved, SavedDecision
 from .texts import Texts
 from .walk import checksum, entity_ids
 
@@ -73,7 +73,7 @@ async def async_analyze(
             translation_key="source_missing",
             translation_placeholders={"dashboard": source_path},
         )
-    snapshot = await home.async_snapshot(hass, saved.changes or None)
+    snapshot = await home.async_snapshot(hass)
     paths = {"source_path": source_path, "target_path": data.get(CONF_TARGET, "")}
     if goal is not Goal.CHECK:
         texts = await Texts.async_create(hass)
@@ -87,15 +87,14 @@ async def async_analyze(
         )
         result = await hass.async_add_executor_job(converter.run, source)
         return Analysis(source, snapshot, result, None)
-    templates = home.async_read_templates(hass, source)
 
     def check() -> tuple[list[Finding], Result]:
-        findings = Checker(source, snapshot, rules, templates).run()
+        findings = Checker(source, snapshot, rules).run()
         # An accepted finding also changes nothing in the new dashboard.
         left = [item for item in findings if item.fingerprint not in accepted]
-        _keep_accepted(findings, left)
         for item in findings:
-            item.snippets = item.snippets or snippets_of(source, item)
+            item.snippets = snippets_of(source, item)
+            item.rows = rows_of(source, item)
         return findings, optimize(source, left, snapshot, saved.choices, **paths)
 
     findings, result = await hass.async_add_executor_job(check)
@@ -106,58 +105,6 @@ async def async_analyze(
         [item for item in findings if item.fingerprint not in accepted],
         [item for item in findings if item.fingerprint in accepted],
     )
-
-
-def _keep_accepted(findings: list[Finding], left: list[Finding]) -> None:
-    """Remove changes of accepted findings from the ones which combine several."""
-    kept = {path for item in findings if item not in left for path, _ in item.edits} - {
-        path for item in left if item.decision for path, _ in item.edits
-    }
-    for item in left:
-        if item.key == "filter_load":
-            item.edits = [edit for edit in item.edits if edit[0] not in kept]
-
-
-async def async_apply_finding(
-    hass: HomeAssistant,
-    store: ProjectStore,
-    source: str,
-    analysis: Analysis,
-    fingerprint: str,
-) -> None:
-    """Apply a suggestion to the original, and remember how it was before."""
-    finding = next(
-        (
-            item
-            for item in analysis.findings or ()
-            if item.fingerprint == fingerprint and item.edits
-        ),
-        None,
-    )
-    if finding is None or not home.is_editable(hass, source):
-        raise _error("finding_missing", source)
-    new = apply(analysis.source, finding.edits)
-    texts = await Texts.async_create(hass)
-    if await home.async_load(hass, source) != analysis.source:
-        raise _error("original_changed", source)
-    await home.async_save(hass, source, new)
-    title = finding_label(finding, texts)
-    store.remember(source, AppliedChange.between(title, analysis.source, new))
-    await store.async_save()
-
-
-async def async_undo_change(
-    hass: HomeAssistant, store: ProjectStore, source: str
-) -> None:
-    """Take the last change of an original back."""
-    changes = store.applied.get(source, [])
-    current = await home.async_load(hass, source)
-    before = changes[-1].undo(current) if changes and current else None
-    if before is None or not home.is_editable(hass, source):
-        raise _error("undo_impossible", source)
-    await home.async_save(hass, source, before)
-    store.applied[source] = changes[:-1]
-    await store.async_save()
 
 
 def _error(key: str, dashboard: str) -> HomeAssistantError:
@@ -302,27 +249,6 @@ class Project:
             store.accepted[self.source] = previous
             raise
 
-    async def async_apply(self, fingerprint: str) -> None:
-        """Apply a suggestion to the original, and remember how it was before."""
-        async with self._lock:
-            # Without the report, nobody could take the change back.
-            await self._async_check_target()
-            await async_apply_finding(
-                self._hass,
-                self._runtime.store,
-                self.source,
-                await self.async_analyze(),
-                fingerprint,
-            )
-        await self.async_write()
-
-    async def async_undo(self) -> None:
-        """Take the last change of the original back."""
-        async with self._lock:
-            await self._async_check_target()
-            await async_undo_change(self._hass, self._runtime.store, self.source)
-        await self.async_write()
-
     async def async_analyze(self) -> Analysis:
         """Read the original."""
         return await async_analyze(
@@ -387,7 +313,6 @@ class Project:
         known = frozenset(analysis.snapshot.entities)
         entities = self._entities()
         accepted = self._runtime.store.active(self.source)
-        changes = self._runtime.store.applied.get(self.source, [])
         config = {**result.config}
         # Links can contain the number of a view, so the new ones are the last ones.
         config["views"] = [
@@ -407,9 +332,6 @@ class Project:
                     for item in analysis.accepted
                     if item.fingerprint in accepted
                 ],
-                changes=changes,
-                can_undo=bool(changes)
-                and changes[-1].undo(analysis.source) is not None,
                 original=Original(
                     self.source,
                     [

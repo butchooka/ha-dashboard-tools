@@ -22,19 +22,3 @@ accept_finding:
       selector:
         text:
           multiline: true
-apply_finding:
-  fields:
-    project:
-      required: true
-      selector:
-        text:
-    finding:
-      required: true
-      selector:
-        text:
-undo:
-  fields:
-    project:
-      required: true
-      selector:
-        text:

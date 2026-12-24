@@ -64,12 +64,11 @@ from .project import (
     Project,
     ToolsConfigEntry,
     async_analyze,
-    async_apply_finding,
-    async_undo_change,
     project_subentries,
     saved_decisions,
 )
 from .report import (
+    comparison,
     conversion_notes,
     coverage,
     finding_label,
@@ -84,9 +83,6 @@ from .rules import Family
 from .store import Acceptance, Saved
 from .texts import Texts
 from .walk import entity_ids
-
-# Long enough to see how often sensors change, short enough to wait for it.
-MEASURE_SECONDS = 30
 
 _ADDRESS = re.compile(r"[a-z0-9_-]+")
 
@@ -205,8 +201,7 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
         """Return True if the cards of a family are available."""
         snapshot = await home.async_snapshot(self.hass)
         return family.repository.lower() in snapshot.versions or any(
-            str(family.resource) in resource.url.lower()
-            for resource in snapshot.resources
+            str(family.resource) in resource.lower() for resource in snapshot.resources
         )
 
     async def async_step_card_missing(
@@ -226,20 +221,16 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
             description_placeholders={"name": family.name, "link": link},
         )
 
-    # Step 2: read, measure, and calculate
+    # Step 2: read and calculate
 
     async def async_step_analyze(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Look at the dashboard, for a check together with its load."""
+        """Look at the dashboard."""
         return self._show_work("analyze", "analyzing", self._async_analyze())
 
     async def _async_analyze(self) -> Analysis:
-        """Measure the load, and calculate the new dashboard."""
-        if self._data[CONF_GOAL] == Goal.CHECK:
-            self._saved.changes = await home.async_measure(
-                self.hass, MEASURE_SECONDS, self.async_update_progress
-            )
+        """Calculate the new dashboard."""
         return await self._async_calculate()
 
     async def _async_calculate(self, more: dict[str, str] | None = None) -> Analysis:
@@ -310,8 +301,6 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
             options.append("details")
         if self._labels:
             options.append("accept")
-        if await self._async_can_undo():
-            options.append("undo")
         return self.async_show_menu(
             step_id="result",
             menu_options=[*options, "user"],
@@ -328,20 +317,11 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
             description_placeholders=self._texts,
         )
 
-    # Or solve the findings one by one, without a new dashboard
+    # Or look at the findings one by one, without a new dashboard
 
     def _findings(self) -> list[Finding]:
         """Return all open findings."""
         return (self._analysis.findings if self._analysis else None) or []
-
-    async def _async_can_undo(self) -> bool:
-        """Return True if the last change of the original can be taken back."""
-        if self._data[CONF_GOAL] != Goal.CHECK:
-            return False
-        source = self._data[CONF_SOURCE]
-        changes = self._get_entry().runtime_data.store.applied.get(source)
-        current = await home.async_load(self.hass, source)
-        return bool(changes and current and changes[-1].undo(current))
 
     async def async_step_solve(
         self, user_input: dict[str, Any] | None = None
@@ -371,28 +351,19 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
     async def async_step_solution(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Show the code for a finding, or apply the suggestion right away."""
+        """Show a finding with now and later side by side, and the code to copy."""
         finding = next(
             item for item in self._findings() if item.fingerprint == self._finding
         )
-        errors = {}
         if user_input is not None:
             step = Step(user_input[CONF_ACTION])
             if step is Step.BACK:
                 return await self.async_step_result()
-            if step is Step.NEXT:
-                self._number = (self._number + 1) % len(finding.snippets)
-            else:
-                try:
-                    return await self._async_solve(step)
-                except HomeAssistantError as error:
-                    LOGGER.info("The suggestion was not applied: %s", error)
-                    errors["base"] = "not_applied"
+            if step is Step.ACCEPT:
+                return await self._async_accept_finding()
+            self._number = (self._number + 1) % len(finding.snippets)
         texts = await Texts.async_create(self.hass)
         steps = [Step.BACK, Step.ACCEPT]
-        source = self._data[CONF_SOURCE]
-        if finding.edits and home.is_editable(self.hass, source):
-            steps.insert(0, Step.APPLY)
         fields: dict[Any, Any] = {}
         suggested = {}
         code = ""
@@ -423,53 +394,25 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
             data_schema=self.add_suggested_values_to_schema(
                 probatio.Schema(fields), suggested
             ),
-            errors=errors,
             description_placeholders={
                 "title": self._labels[self._finding],
                 "finding": finding_text(finding, texts),
+                "comparison": comparison(finding, texts),
                 "code": code,
             },
             last_step=False,
         )
 
-    async def _async_solve(self, step: Step) -> SubentryFlowResult:
-        """Apply or accept the chosen finding, and check the dashboard again."""
+    async def _async_accept_finding(self) -> SubentryFlowResult:
+        """Accept the chosen finding, and check the dashboard again."""
         store = self._get_entry().runtime_data.store
         source = self._data[CONF_SOURCE]
-        if step is Step.APPLY:
-            assert self._analysis is not None
-            await async_apply_finding(
-                self.hass, store, source, self._analysis, self._finding
-            )
-        else:
-            store.accepted[source] = {
-                **store.accepted.get(source, {}),
-                self._finding: Acceptance(),
-            }
-            await store.async_save()
+        store.accepted[source] = {
+            **store.accepted.get(source, {}),
+            self._finding: Acceptance(),
+        }
+        await store.async_save()
         await self._async_show(await self._async_calculate())
-        return await self.async_step_result()
-
-    async def async_step_undo(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Take the last change of the original back, after a last question."""
-        store = self._get_entry().runtime_data.store
-        source = self._data[CONF_SOURCE]
-        if user_input is None:
-            return self.async_show_form(
-                step_id="undo",
-                data_schema=probatio.Schema({}),
-                description_placeholders={"title": store.applied[source][-1].title},
-                last_step=False,
-            )
-        try:
-            await async_undo_change(self.hass, store, source)
-            await self._async_show(await self._async_calculate())
-        except HomeAssistantError as error:
-            return self.async_abort(
-                reason="failed", description_placeholders={"error": str(error)}
-            )
         return await self.async_step_result()
 
     async def async_step_accept(
@@ -757,13 +700,8 @@ class ProjectSubentryFlow(ConfigSubentryFlow):
         return self._show_work("rewrite", "rewriting", self._async_rewrite())
 
     async def _async_rewrite(self) -> None:
-        """Measure again, and overwrite the new dashboard."""
-        project = self._project()
-        if project.goal is Goal.CHECK:
-            project.saved.changes = await home.async_measure(
-                self.hass, MEASURE_SECONDS, self.async_update_progress
-            )
-        await project.async_write(force=True)
+        """Overwrite the new dashboard."""
+        await self._project().async_write(force=True)
 
     async def async_step_rewrite_done(
         self, user_input: dict[str, Any] | None = None

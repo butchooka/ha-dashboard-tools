@@ -22,6 +22,7 @@ from .common import (
     read_dashboard,
     save_dashboard,
     setup_entry,
+    with_problems,
 )
 
 EMPTY_VIEW = {"views": [{"title": "Home"}]}
@@ -51,6 +52,7 @@ async def test_first_setup(hass: HomeAssistant, client: MockHAClientWebSocket) -
 
 async def test_selection(hass: HomeAssistant, client: MockHAClientWebSocket) -> None:
     """Test which dashboards can be checked or written."""
+    await save_dashboard(client, SOURCE, with_problems())
     await create_dashboard(client, "example-map", "Map", {"strategy": {"type": "map"}})
     await create_dashboard(client, "example-first", "New home", EMPTY_VIEW)
     assistant = Assistant(hass, await setup_entry(hass))
@@ -132,6 +134,7 @@ async def test_no_empty_dashboard(
     hass: HomeAssistant, client: MockHAClientWebSocket
 ) -> None:
     """Test the explanation how to create one."""
+    await save_dashboard(client, SOURCE, with_problems())
     await save_dashboard(client, TARGET, HOME)
     assistant = Assistant(hass, await setup_entry(hass))
     await assistant.start({"source": SOURCE, "goal": "check"}, "target")
@@ -156,6 +159,7 @@ async def test_new_dashboard_from_scratch(
     hass: HomeAssistant, client: MockHAClientWebSocket
 ) -> None:
     """Test that the heading of a new dashboard does not count as a card."""
+    await save_dashboard(client, SOURCE, with_problems())
     await save_dashboard(client, TARGET, NEW_DASHBOARD)
     assistant = Assistant(hass, await setup_entry(hass))
     await assistant.start()
@@ -202,6 +206,7 @@ async def test_yaml_without_empty_dashboard(
     hass: HomeAssistant, client: MockHAClientWebSocket
 ) -> None:
     """Test that the code is also available if there is nothing to write to."""
+    await save_dashboard(client, SOURCE, with_problems())
     await save_dashboard(client, TARGET, HOME)
     assistant = Assistant(hass, await setup_entry(hass))
     await assistant.start({"source": SOURCE, "goal": "check"}, "target", "yaml")
@@ -225,6 +230,7 @@ async def test_target_is_used_in_the_meantime(
     hass: HomeAssistant, client: MockHAClientWebSocket
 ) -> None:
     """Test that a dashboard with cards is never overwritten."""
+    await save_dashboard(client, SOURCE, with_problems())
     assistant = Assistant(hass, await setup_entry(hass))
     await assistant.start({"source": SOURCE, "goal": "check"}, "target")
     await save_dashboard(client, TARGET, HOME)
@@ -267,6 +273,7 @@ async def test_errors(hass: HomeAssistant, client: MockHAClientWebSocket) -> Non
 
 async def test_german(hass: HomeAssistant, client: MockHAClientWebSocket) -> None:
     """Test that the created dashboard has the language of Home Assistant."""
+    await save_dashboard(client, SOURCE, with_problems())
     await hass.config.async_update(language="de")
     assistant = Assistant(hass, await setup_entry(hass))
     await assistant.start(

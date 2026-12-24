@@ -9,12 +9,8 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
-from .rules import Config
-from .walk import checksum
 
 _STORE_VERSION = 3
-# Older changes stay, they only cannot be taken back any more.
-_MAX_CHANGES = 20
 
 
 @dataclass(slots=True)
@@ -38,8 +34,6 @@ class Saved:
     pending: bool = True
     # Checksum of what was written, to notice changes by the user
     written: str | None = None
-    # Changes of entities per minute
-    changes: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -58,50 +52,6 @@ class Acceptance:
     def is_active(self, now: datetime) -> bool:
         """Return False if the time is over."""
         return (end := self.end) is None or end > now
-
-
-@dataclass(slots=True)
-class SavedView:
-    """A view before a change, and how to recognize it after the change."""
-
-    number: int
-    before: Config
-    after: str
-
-
-@dataclass(slots=True)
-class AppliedChange:
-    """A suggestion which was applied to the original."""
-
-    title: str
-    time: str
-    views: list[SavedView]
-
-    @classmethod
-    def between(cls, title: str, old: Config, new: Config) -> AppliedChange:
-        """Remember the views which are different."""
-        pairs = zip(old["views"], new["views"], strict=True)
-        return cls(
-            title,
-            dt_util.utcnow().isoformat(),
-            [
-                SavedView(number, before, checksum(after))
-                for number, (before, after) in enumerate(pairs)
-                if before != after
-            ],
-        )
-
-    def undo(self, config: Config) -> Config | None:
-        """Return the dashboard from before, None if a view was changed since then.
-
-        Other views keep all their changes.
-        """
-        views = list(config.get("views", ()))
-        for view in self.views:
-            if view.number >= len(views) or checksum(views[view.number]) != view.after:
-                return None
-            views[view.number] = view.before
-        return {**config, "views": views}
 
 
 class _VersionedStore(Store[dict[str, Any]]):
@@ -126,7 +76,6 @@ class _VersionedStore(Store[dict[str, Any]]):
                 path: {item: asdict(Acceptance()) for item in items}
                 for path, items in old_data["accepted"].items()
             },
-            "applied": {},
         }
 
 
@@ -137,30 +86,20 @@ class ProjectStore:
         """Initialize."""
         self._store = _VersionedStore(hass, _STORE_VERSION, DOMAIN)
         self.projects: dict[str, Saved] = {}
-        # Both by the path of the original, they stay longer than a project.
+        # By the path of the original, they stay longer than a project.
         self.accepted: dict[str, dict[str, Acceptance]] = {}
-        self.applied: dict[str, list[AppliedChange]] = {}
 
     async def async_load(self) -> None:
         """Read the file."""
         content = await self._store.async_load() or {}
         for key, data in content.get("projects", {}).items():
             decisions = [SavedDecision(**item) for item in data.pop("decisions")]
+            # Test versions have also stored the measured load.
+            data.pop("changes", None)
             self.projects[key] = Saved(**data, decisions=decisions)
         self.accepted = {
             path: {key: Acceptance(**item) for key, item in items.items()}
             for path, items in content.get("accepted", {}).items()
-        }
-        self.applied = {
-            path: [
-                AppliedChange(
-                    item["title"],
-                    item["time"],
-                    [SavedView(**view) for view in item["views"]],
-                )
-                for item in items
-            ]
-            for path, items in content.get("applied", {}).items()
         }
 
     async def async_save(self, wanted: set[str] | None = None) -> None:
@@ -175,11 +114,6 @@ class ProjectStore:
                 "accepted": {
                     path: {key: asdict(item) for key, item in items.items()}
                     for path, items in self.accepted.items()
-                    if items
-                },
-                "applied": {
-                    path: [asdict(item) for item in items]
-                    for path, items in self.applied.items()
                     if items
                 },
             }
@@ -197,7 +131,3 @@ class ProjectStore:
             for key, item in self.accepted.get(path, {}).items()
             if item.is_active(now)
         }
-
-    def remember(self, path: str, change: AppliedChange) -> None:
-        """Add a change of an original."""
-        self.applied[path] = [*self.applied.get(path, ()), change][-_MAX_CHANGES:]

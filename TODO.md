@@ -2,18 +2,17 @@
 
 ## Ziele
 
-- Gewachsene Dashboards einfacher und sparsamer machen, ohne etwas unbemerkt zu verlieren
+- Fehler und abgekündigte Einstellungen in Dashboards finden, nur mit belegbaren Vorschlägen
 - Kartenfamilie wechseln können, auch wieder zurück
-- Das Original nur ändern, wenn ein Vorschlag dort ausdrücklich angewendet wird, immer mit Rückgängig
+- Das Original nur lesen, nie ändern
 
 ## Als Nächstes
 
-- Test in einer echten Instanz: erst eine Prüfung, dann eine Umwandlung nach Mushroom, danach nach Bubble Card. Dabei auch **Im Original anwenden** und **Letzte Änderung zurücknehmen** testen, vorher ein Backup anlegen
-- **Befunde einzeln lösen** in einer echten Instanz testen: YAML kopieren, direkt anwenden, zurücknehmen und den Template-Sensor einrichten
-- Nach dem Update auf Home Assistant 2027.1 die Regeln in `rules/native.json` anpassen: Kacheln bekommen `primary` und `secondary`, Badges `label` und `content`
+- Test in einer echten Instanz: erst eine Prüfung, dann eine Umwandlung nach Mushroom, danach nach Bubble Card.
+- **Befunde einzeln ansehen** in einer echten Instanz testen: Vergleich von jetzt und neu, YAML kopieren
+- Nach dem Update auf Home Assistant 2027.1 die Regeln in `rules/native.json` anpassen: Kacheln bekommen `primary` und `secondary`, Badges `label` und `content`. Die alten Schlüssel wandelt Home Assistant selbst um, sie werden deshalb nicht als Befund gemeldet. Für die Kartenumwandlung nicht nur umbenennen, die Werte haben ein anderes Format (`migrateTileCardConfig` und `migrateEntityBadgeConfig` im Frontend)
 - Nach dem Test: Version 0.1.0 mit Datum in beide Changelogs eintragen und als GitHub-Release veröffentlichen
-- Englisches Bildschirmfoto vom Bericht ergänzen (`docs/images/report.en.png`), die deutsche Fassung ist da
-- Nach dem nächsten Push den Lauf **Validate** auf GitHub ansehen: `hassfest` prüft dort auch die neuen Aktionen `apply_finding` und `undo`
+- Nach dem nächsten Push den Lauf **Validate** auf GitHub ansehen
 - Auf GitHub Beschreibung und Topics setzen, damit die Marketplace-Prüfung besteht
 
 ## Ideen
@@ -21,7 +20,6 @@
 - button-card mit Vorlagen und Zuständen besser lesen
 - Vor **Abschließen** alle offenen Verluste noch einmal bestätigen lassen
 - Mindestversionen der installierten Karten mit Home Assistant vergleichen
-- Aufwendige Templates auf Wunsch direkt als Helfer anlegen
 - Fußleiste von Bubble Card als Navigation zwischen den Ansichten vorschlagen
 - Mehrere Dashboards gemeinsam prüfen
 - Regeln halbautomatisch aktualisieren, siehe nächster Abschnitt
@@ -73,7 +71,9 @@ und arbeite Änderungen ein. Beachte CLAUDE.md, falls vorhanden.
    Link zur Quelle, Sicherheit der Aussage. Warte auf meine Freigabe.
 5. Danach nur Belegtes einarbeiten:
    - neue Schlüssel in keys, dazu map, features, lost oder functions
-   - Abkündigungen in deprecated, immer mit Link; since nur, wenn veröffentlicht
+   - Abkündigungen in deprecated, immer mit Link; since nur, wenn veröffentlicht;
+     bei Karten anderer Projekte version = erste Kartenversion, die den neuen Schlüssel
+     wirklich liest (im Code des Tags prüfen, nicht nur im Hauptzweig)
    - Schlüssel, die ältere unterstützte Versionen noch nutzen, nicht löschen
    - versions.below nur erhöhen, wenn die neue Version vollständig abgedeckt ist
    - checked und Versionen in Quell-Links erst nach Abschluss der Familie anpassen,
@@ -89,5 +89,5 @@ und arbeite Änderungen ein. Beachte CLAUDE.md, falls vorhanden.
 ## Offene Fragen
 
 - Soll das neue Dashboard das alte am Ende auf Wunsch ersetzen? Bisher bleiben beide nebeneinander.
-- Sind 30 Sekunden Messung genug, oder sollte die Dauer wählbar sein?
+- Sollen auch die unsicheren Fehler entfallen („Geräte ohne Verbindung“, „Zwei Entitäten mit demselben Namen“)? Beide lassen sich nur von Hand beurteilen.
 - Stufe 3 später über GitHub Actions automatisch starten? Braucht einen API-Schlüssel und kostet je Lauf. Empfehlung: vorerst von Hand.

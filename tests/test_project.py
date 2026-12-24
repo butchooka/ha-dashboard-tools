@@ -33,6 +33,7 @@ from .common import (
     read_dashboard,
     save_dashboard,
     setup_entry,
+    with_problems,
 )
 
 
@@ -156,23 +157,22 @@ async def test_complete_project(
 
 
 async def test_check(hass: HomeAssistant, client: MockHAClientWebSocket) -> None:
-    """Test a project which only simplifies."""
+    """Test a project which only corrects something."""
     source = deepcopy(HOME)
     cards = source["views"][0]["sections"][0]["cards"]
-    cards[2]["vertical"] = False
+    cards[2]["colour"] = "red"
     cards.append({"type": "tile", "entity": "light.gone"})
     await save_dashboard(client, SOURCE, source)
     await create_project(hass, client, "check")
     new = await read_dashboard(hass, TARGET)
     changed = view(new, "home")["sections"][0]["cards"]
-    assert "vertical" not in changed[2]
+    assert "colour" not in changed[2]
     assert len(changed) == len(cards) - 1
     # Everything else is a copy, only with other links.
     assert changed[1]["navigation_path"] == f"/{TARGET}/kitchen"
     assert view(new, "kitchen") == source["views"][1]
     text = str(view(new, REPORT_PATH))
     assert "light.gone" in text
-    assert "Deprecated as of 2027.1: name" in text
     assert await read_dashboard(hass, SOURCE) == source
 
 
@@ -210,6 +210,7 @@ async def test_dashboard_is_filled_before_the_first_write(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Test that cards of the user are never overwritten."""
+    await save_dashboard(client, SOURCE, with_problems())
     entry = await setup_entry(hass)
     hass.set_state(CoreState.starting)
     await create_project(hass, client, "check", entry)
@@ -317,6 +318,7 @@ async def test_missing_dashboards(
 
 async def test_two_projects(hass: HomeAssistant, client: MockHAClientWebSocket) -> None:
     """Test two projects for the same source."""
+    await save_dashboard(client, SOURCE, with_problems())
     entry = await create_project(hass, client)
     await create_dashboard(client, "example-second", "Second")
     assistant = Assistant(hass, entry)
@@ -332,22 +334,13 @@ async def test_two_projects(hass: HomeAssistant, client: MockHAClientWebSocket) 
     first = await read_dashboard(hass, TARGET)
     second = await read_dashboard(hass, "example-second")
     assert "custom:mushroom-light-card" in types(first)
-    assert types(second) == types(HOME)
+    assert types(second) == types(with_problems())
 
 
 # The report of a check
 
 
 MISSING = "Missing entity: light.gone"
-
-
-def with_problems() -> Config:
-    """Return the dashboard with two findings: a fixed color, and a lost entity."""
-    source = deepcopy(HOME)
-    cards = source["views"][0]["sections"][0]["cards"]
-    cards[2]["color"] = "red"
-    cards.append({"type": "tile", "entity": "light.gone"})
-    return source
 
 
 def buttons(config: Config, icon: str) -> dict[str, Config]:
@@ -558,93 +551,34 @@ async def test_check_after_saving_the_original(
     assert await read_dashboard(hass, TARGET) == new
 
 
-async def test_apply_to_the_original(
-    hass: HomeAssistant, client: MockHAClientWebSocket
+async def test_file_of_a_test_version(
+    hass: HomeAssistant,
+    client: MockHAClientWebSocket,
+    hass_storage: dict[str, Any],
 ) -> None:
-    """Test to change the original, and to take the changes back one by one."""
-    source = with_problems()
-    await save_dashboard(client, SOURCE, source)
-    await create_project(hass, client, "check")
-    new = await read_dashboard(hass, TARGET)
-    actions = buttons(new, "mdi:auto-fix")
-    assert actions[MISSING]["confirmation"]["text"]
-    await press(hass, actions[MISSING])
-    first = await read_dashboard(hass, SOURCE)
-    assert "light.gone" not in str(first)
-    # Only this suggestion, nothing else changes.
-    cards = source["views"][0]["sections"][0]["cards"]
-    assert first["views"][0]["sections"][0]["cards"] == cards[:-1]
-    assert first["views"][1] == source["views"][1]
-
-    new = await read_dashboard(hass, TARGET)
-    assert MISSING not in buttons(new, "mdi:check")
-    await press(hass, buttons(new, "mdi:auto-fix")["Fixed colors"])
-    assert "red" not in str(await read_dashboard(hass, SOURCE))
-    for expected in (first, source):
-        new = await read_dashboard(hass, TARGET)
-        await press(hass, buttons(new, "mdi:undo")["Applied to the original"])
-        assert await read_dashboard(hass, SOURCE) == expected
-    new = await read_dashboard(hass, TARGET)
-    assert not buttons(new, "mdi:undo")
-    assert MISSING in buttons(new, "mdi:check")
-
-
-async def test_undo_keeps_other_changes(
-    hass: HomeAssistant, client: MockHAClientWebSocket
-) -> None:
-    """Test that nothing gets lost which the user has changed afterwards."""
+    """Test the file from when the load was measured, and changes were applied."""
     await save_dashboard(client, SOURCE, with_problems())
     entry = await create_project(hass, client, "check")
-    await press(
-        hass, buttons(await read_dashboard(hass, TARGET), "mdi:auto-fix")[MISSING]
-    )
-    undo = buttons(await read_dashboard(hass, TARGET), "mdi:undo")
-    action = undo["Applied to the original"]
-    (project,) = entry.runtime_data.projects.values()
-
-    # The same view
-    current = await read_dashboard(hass, SOURCE)
-    changed = deepcopy(current)
-    changed["views"][0]["title"] = "Changed"
-    await save_dashboard(client, SOURCE, changed)
-    with pytest.raises(HomeAssistantError) as info:
-        await press(hass, action)
-    assert info.value.translation_key == "undo_impossible"
-    assert await read_dashboard(hass, SOURCE) == changed
-    await project.async_write()
-    new = await read_dashboard(hass, TARGET)
-    assert "Applied to the original" not in buttons(new, "mdi:undo")
-    assert "cannot be taken back" in str(view(new, REPORT_PATH))
-
-    # Another view
-    changed = deepcopy(current)
-    changed["views"][1]["title"] = "Changed"
-    await save_dashboard(client, SOURCE, changed)
-    await press(hass, action)
-    result = await read_dashboard(hass, SOURCE)
-    assert result["views"][0] == with_problems()["views"][0]
-    assert result["views"][1]["title"] == "Changed"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    data = hass_storage[DOMAIN]["data"]
+    for project in data["projects"].values():
+        project["changes"] = {"light.kitchen": 2.0}
+    data["applied"] = {SOURCE: [{"title": "x", "time": "x", "views": []}]}
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert len(entry.runtime_data.projects) == 1
 
 
-async def test_apply_without_success(
+async def test_original_is_only_read(
     hass: HomeAssistant, client: MockHAClientWebSocket
 ) -> None:
-    """Test that the original stays if something is not as expected."""
+    """Test that there is no way to change the original."""
     source = with_problems()
     await save_dashboard(client, SOURCE, source)
     await create_project(hass, client, "check")
-    new = await read_dashboard(hass, TARGET)
-    action = buttons(new, "mdi:auto-fix")[MISSING]
-    old = {**action, "data": {**action["data"], "finding": "other"}}
-    with pytest.raises(HomeAssistantError) as info:
-        await press(hass, old)
-    assert info.value.translation_key == "finding_missing"
-    # Without a report, nobody could take the change back.
-    new["views"][0]["title"] = "My own title"
-    await save_dashboard(client, TARGET, new)
-    with pytest.raises(HomeAssistantError) as info:
-        await press(hass, action)
-    assert info.value.translation_key == "target_changed"
+    assert not buttons(await read_dashboard(hass, TARGET), "mdi:auto-fix")
+    assert set(hass.services.async_services()[DOMAIN]) == {"accept_finding"}
     assert await read_dashboard(hass, SOURCE) == source
 
 

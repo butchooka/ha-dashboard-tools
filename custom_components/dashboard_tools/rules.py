@@ -48,8 +48,6 @@ class CardRule:
     successor: Mapping[str, str] | None = None
     # The project does not get any updates
     archived: bool = False
-    native: str | None = None
-    history: bool = False
     state_templates: bool = False
 
     @property
@@ -77,6 +75,8 @@ class Deprecation:
     nested: bool = False
     # First version with the replacement, or None if it already exists
     since: str | None = None
+    # First version of the card which knows the replacement, for cards of others
+    version: str | None = None
     values: Mapping[str, Any] = field(default_factory=dict)
 
 
@@ -121,6 +121,12 @@ def is_since(version: str | None, since: str | None) -> bool:
     return _padded(first, length) >= _padded(second, length)
 
 
+def is_same_release(version: str | None, release: str) -> bool:
+    """Return True for all patches of a release, for example 2027.1.3 and 2027.1."""
+    wanted = _numbers(release)
+    return _numbers(version)[: len(wanted)] == wanted
+
+
 def _numbers(version: str | None) -> tuple[int, ...]:
     """Return the numbers of a version. A beta counts as the finished version."""
     found = re.match(r"v?(\d+(?:\.\d+)*)", version or "")
@@ -140,7 +146,6 @@ class Rules:
     cards: Mapping[str, CardRule]
     deprecated: tuple[Deprecation, ...]
     extension_keys: frozenset[str]
-    extensions: Mapping[str, tuple[str, ...]]
     state_words: Mapping[str, str]
 
     def card(self, config: Config) -> CardRule | None:
@@ -281,7 +286,6 @@ def load_rules() -> Rules:
         },
         deprecated=_deprecations(other),
         extension_keys=frozenset(other["extension_keys"]),
-        extensions={key: tuple(value) for key, value in other["extensions"].items()},
         state_words={
             word: state
             for state, words in other["state_words"].items()

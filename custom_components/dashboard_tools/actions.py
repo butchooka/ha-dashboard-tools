@@ -12,8 +12,6 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     ACTION_ACCEPT,
-    ACTION_APPLY,
-    ACTION_UNDO,
     ATTR_ACCEPTED,
     ATTR_DAYS,
     ATTR_FINDING,
@@ -24,10 +22,9 @@ from .const import (
 from .project import Project, ToolsConfigEntry
 from .store import Acceptance
 
-_PROJECT = {probatio.Required(ATTR_PROJECT): cv.string}
-_FINDING = {**_PROJECT, probatio.Required(ATTR_FINDING): cv.string}
 _ACCEPT = {
-    **_FINDING,
+    probatio.Required(ATTR_PROJECT): cv.string,
+    probatio.Required(ATTR_FINDING): cv.string,
     probatio.Optional(ATTR_ACCEPTED, default=True): cv.boolean,
     probatio.Optional(ATTR_DAYS): cv.positive_int,
     probatio.Optional(ATTR_NOTE, default=""): cv.string,
@@ -67,19 +64,6 @@ def async_register(hass: HomeAssistant) -> None:
             else None,
         )
 
-    async def apply(call: ServiceCall) -> None:
-        """Apply a suggestion to the original."""
-        await project(call).async_apply(call.data[ATTR_FINDING])
-
-    async def undo(call: ServiceCall) -> None:
-        """Take the last change of the original back."""
-        await project(call).async_undo()
-
-    for name, action, schema in (
-        (ACTION_ACCEPT, accept, _ACCEPT),
-        (ACTION_APPLY, apply, _FINDING),
-        (ACTION_UNDO, undo, _PROJECT),
-    ):
-        async_register_admin_service(
-            hass, DOMAIN, name, action, probatio.Schema(schema)
-        )
+    async_register_admin_service(
+        hass, DOMAIN, ACTION_ACCEPT, accept, probatio.Schema(_ACCEPT)
+    )

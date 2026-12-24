@@ -1,6 +1,6 @@
 """What Home Assistant knows about entities, devices, and resources at one moment."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -79,33 +79,6 @@ class Area:
     picture: str | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class Resource:
-    """A file with additional cards."""
-
-    url: str
-    # Size and names of the elements, None if the file could not be read
-    size: int | None = None
-    elements: frozenset[str] | None = None
-
-    @property
-    def name(self) -> str:
-        """Return the file name without its ending."""
-        file = self.url.partition("?")[0].rpartition("/")[2]
-        return file.partition(".")[0]
-
-    @property
-    def folder(self) -> str:
-        """Return the name of the folder, that is the repository of a card."""
-        parts = self.url.partition("?")[0].split("/")
-        return parts[-2] if len(parts) > 1 else ""
-
-    @property
-    def from_marketplace(self) -> bool:
-        """Return True if the marketplace has installed it."""
-        return self.url.startswith(("/hacsfiles/", "/local/community/"))
-
-
 @dataclass(slots=True)
 class Snapshot:
     """The state of Home Assistant while a dashboard is checked or converted."""
@@ -115,18 +88,13 @@ class Snapshot:
     areas: dict[str, Area] = field(default_factory=dict)
     floors: dict[str, str] = field(default_factory=dict)
     labels: dict[str, str] = field(default_factory=dict)
-    resources: list[Resource] = field(default_factory=list)
+    # Addresses of the files with additional cards
+    resources: list[str] = field(default_factory=list)
     # Installed version of each repository on GitHub, in lower case
     versions: dict[str, str] = field(default_factory=dict)
     home_assistant: str = ""
     language: str = "en"
     now: datetime | None = None
-    # Changes per minute of all entities, None if they were not measured
-    changes: dict[str, float] | None = None
-    # Types of custom cards which any dashboard uses, and how often
-    used_types: dict[str, int] = field(default_factory=dict)
-    # Keys such as card_mod which any dashboard uses
-    used_keys: frozenset[str] = frozenset()
 
     def attributes(self, entity_id: str) -> Mapping[str, Any]:
         """Return the attributes of an entity."""
@@ -142,11 +110,6 @@ class Snapshot:
         """Return the name of an entity, or its ID."""
         entity = self.entities.get(entity_id)
         return entity.name if entity and entity.name else entity_id
-
-    def rate(self, entity_ids: Iterable[str]) -> float:
-        """Return how often any of the entities changes per minute."""
-        changes = self.changes or {}
-        return sum(changes.get(entity_id, 0.0) for entity_id in set(entity_ids))
 
     def in_area(self, area: str) -> list[Entity]:
         """Return the visible entities of an area."""

@@ -10,8 +10,6 @@ LOGGER: Final = logging.getLogger(__package__)
 SUBENTRY_PROJECT: Final = "project"
 
 ACTION_ACCEPT: Final = "accept_finding"
-ACTION_APPLY: Final = "apply_finding"
-ACTION_UNDO: Final = "undo"
 ATTR_ACCEPTED: Final = "accepted"
 ATTR_DAYS: Final = "days"
 ATTR_FINDING: Final = "finding"
@@ -35,7 +33,7 @@ CONF_STATE: Final = "state"
 class Goal(StrEnum):
     """What a project does."""
 
-    # Find problems, and apply the suggestions in a copy.
+    # Find errors and coming changes, and show the suggestions in a copy.
     CHECK = "check"
     # Rebuild a dashboard with the cards of one family.
     NATIVE = "native"
@@ -48,8 +46,6 @@ class Group(StrEnum):
 
     ERROR = "error"
     FUTURE = "future"
-    LOAD = "load"
-    SIMPLIFY = "simplify"
 
 
 class Certainty(StrEnum):
@@ -82,7 +78,6 @@ class Step(StrEnum):
 
     NEXT = "next"
     BACK = "back"
-    APPLY = "apply"
     ACCEPT = "accept"
 
 

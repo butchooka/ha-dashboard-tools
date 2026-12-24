@@ -1,39 +1,45 @@
-"""Test the solutions of findings: advice, code to copy, and direct changes."""
+"""Test the solutions of findings: advice, now and later side by side, and code to copy."""
 
-from typing import Any
-
-from freezegun.api import FrozenDateTimeFactory
-import pytest
-from pytest_homeassistant.common import async_fire_time_changed
 from pytest_homeassistant.typing import MockHAClientWebSocket
 import yaml
 
 from custom_components.dashboard_tools.board import REPORT_PATH
-from custom_components.dashboard_tools.checks import Checker, TemplateUse
-from custom_components.dashboard_tools.findings import Finding, Kind, apply, snippets_of
-from custom_components.dashboard_tools.helpers import template_helper
-from custom_components.dashboard_tools.report import to_yaml
+from custom_components.dashboard_tools.checks import Checker
+from custom_components.dashboard_tools.const import Certainty, Effort, Group
+from custom_components.dashboard_tools.findings import (
+    Finding,
+    Kind,
+    Row,
+    apply,
+    rows_of,
+    snippets_of,
+)
+from custom_components.dashboard_tools.report import comparison, to_yaml
 from custom_components.dashboard_tools.rules import Config
 from custom_components.dashboard_tools.snapshot import Snapshot
-from custom_components.dashboard_tools.walk import get, walk
+from custom_components.dashboard_tools.walk import get
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.template import Template
-from homeassistant.setup import async_setup_component
 
 from .builders import (
-    MATTER_TEMPLATE,
-    PROBLEM_TEMPLATES,
     RULES,
     TILES,
     auto_entities,
     entity,
     problem_dashboard,
     problem_home,
-    sensor,
     snapshot,
 )
-from .common import SOURCE, Assistant, read_dashboard, save_dashboard, setup_entry
-from .test_project import create_project, view, with_problems
+from .common import (
+    SOURCE,
+    Assistant,
+    read_dashboard,
+    save_dashboard,
+    setup_entry,
+    with_problems,
+)
+from .test_project import create_project, view
+from .test_translations import for_dashboards
 
 
 def one_view(*cards: Config) -> Config:
@@ -41,9 +47,9 @@ def one_view(*cards: Config) -> Config:
     return {"views": [{"title": "Home", "path": "home", "cards": list(cards)}]}
 
 
-def find(key: str, dashboard: Config, home: Snapshot, templates: Any = None) -> Finding:
+def find(key: str, dashboard: Config, home: Snapshot) -> Finding:
     """Return the only finding of a kind."""
-    findings = Checker(dashboard, home, RULES, templates or {}).run()
+    findings = Checker(dashboard, home, RULES).run()
     (finding,) = [item for item in findings if item.key == key]
     return finding
 
@@ -64,11 +70,13 @@ def test_effect_of_a_translated_word() -> None:
         auto_entities(rule, exclude=[{"state": "Nicht verfügbar"}], **TILES)
     )
     finding = find("state_word", dashboard, snapshot(states, dashboard))
-    (advice,) = finding.advice
-    assert (advice.key, advice.placeholders) == (
-        "wrongly_shown",
-        {"entities": "TV access"},
-    )
+    assert [(item.key, item.placeholders) for item in finding.advice] == [
+        ("matches", {"before": "2", "after": "1"}),
+        ("wrongly_shown", {"entities": "TV access"}),
+    ]
+    assert rows_of(dashboard, finding) == [
+        Row("filter > exclude > 1", "state: Nicht verfügbar", "state: unavailable")
+    ]
     # The card has a condition of its own for the displayed word.
     dashboard = one_view(
         auto_entities(rule, exclude=[{"state_translated": "Nicht verfügbar"}], **TILES)
@@ -79,34 +87,17 @@ def test_effect_of_a_translated_word() -> None:
     # The other way round, and an accepted finding stays the same in any state.
     dashboard = one_view(auto_entities({**rule, "state": "Ein"}, **TILES))
     before = find("state_word", dashboard, snapshot(states, dashboard))
-    assert before.advice[0].key == "wrongly_hidden"
+    assert before.advice[1].key == "wrongly_hidden"
     states[0] = entity("switch.phone_access", "off")
     after = find("state_word", dashboard, snapshot(states, dashboard))
-    assert not after.advice
+    assert [item.key for item in after.advice] == ["matches"]
     assert after.fingerprint == before.fingerprint
-
-
-def test_solution_for_many_filters() -> None:
-    """Test that every filter card is mentioned, and what can be replaced."""
-    dashboard, home = problem_dashboard(), problem_home()
-    findings = Checker(dashboard, home, RULES, PROBLEM_TEMPLATES).run()
-    (load,) = [item for item in findings if item.key == "filter_load"]
-    assert len(load.advice) == sum(int(place.title) for place in load.places)
-    keys = [advice.key for advice in load.advice]
-    assert {"filter_replace", "filter_template"} <= set(keys)
-    assert len(load.edits) == keys.count("filter_replace")
-    indexes = {place.index for place in load.places}
-    assert {path[1] for path, _ in load.edits} <= indexes
-    new = apply(dashboard, load.edits)
-    left = [node for node in walk(new) if node.type == "custom:auto-entities"]
-    old = [node for node in walk(dashboard) if node.type == "custom:auto-entities"]
-    assert len(left) < len(old)
 
 
 def test_code_is_the_same_as_the_change() -> None:
     """Test that a change by hand has the same result as the button."""
     dashboard, home = problem_dashboard(), problem_home()
-    findings = Checker(dashboard, home, RULES, PROBLEM_TEMPLATES).run()
+    findings = Checker(dashboard, home, RULES).run()
     kinds = set()
     for finding in findings:
         snippets = snippets_of(dashboard, finding)
@@ -122,102 +113,72 @@ def test_code_is_the_same_as_the_change() -> None:
             else:
                 get(new, path[:-1])[path[-1]] = yaml.safe_load(to_yaml(snippet.code))
         assert new == apply(dashboard, finding.edits), finding.key
-    assert {Kind.CARD, Kind.REMOVE, Kind.VIEW} <= kinds
+    assert kinds == {Kind.CARD, Kind.REMOVE}
 
 
 def test_code_for_nested_cards() -> None:
     """Test that the code belongs to the card which the user can edit."""
-    tile = {"type": "tile", "entity": "light.kitchen", "color": "red"}
+    tile = {"type": "tile", "entity": "light.kitchen", "colour": "red"}
     stack = {"type": "vertical-stack", "cards": [tile, {"type": "clock"}]}
     section = {"type": "grid", "cards": [{"type": "clock"}, stack]}
     dashboard = {"views": [{"path": "a", "type": "sections", "sections": [section]}]}
     home = snapshot([entity("light.kitchen")], dashboard)
-    (snippet,) = snippets_of(dashboard, find("fixed_color", dashboard, home))
+    (snippet,) = snippets_of(dashboard, find("unknown_key", dashboard, home))
     assert snippet.place.path == ("views", 0, "sections", 0, "cards", 1)
     assert snippet.code["cards"][0] == {"type": "tile", "entity": "light.kitchen"}
 
 
-def test_shorter_history() -> None:
-    """Test a chart for which there are no statistics."""
-    chart = {
-        "type": "history-graph",
-        "entities": ["binary_sensor.door"],
-        "hours_to_show": 168,
+def test_now_and_later() -> None:
+    """Test every kind of difference between two cards."""
+    old = {
+        "type": "tile",
+        "same": [1],
+        "value": "a",
+        "old_name": {"x": 1},
+        "gone": True,
+        "list": ["a", "b", {"c": 1}],
+        "deep": [{"key": "a|b"}],
     }
-    dashboard = one_view(chart)
-    home = snapshot([entity("binary_sensor.door")], dashboard)
-    finding = find("history_shorter", dashboard, home)
-    (snippet,) = snippets_of(dashboard, finding)
-    assert snippet.code == {**chart, "hours_to_show": 24}
-    assert finding.decision is None
-
-
-def test_templates_which_need_their_card() -> None:
-    """Test that variables of the card are recognized, but not own ones."""
-    card = {"type": "markdown", "content": "x"}
-    (node,) = walk(one_view(card))
-    for template, possible in (
-        ("{{ user }}", False),
-        ("{{ states(config.entity) }}", False),
-        ("{% for entity in states %}{{ entity.name }}{% endfor %}", True),
-        ("{{ broken", False),
-    ):
-        result = template_helper(node, ("content",), template, is_list=False)
-        assert (result is not None) is possible, template
-    dashboard = one_view({"type": "markdown", "content": "{{ user }}"})
-    use = TemplateUse(frozenset(f"sensor.a{number}" for number in range(60)))
-    home = snapshot([sensor("sensor.a1", "1", "power", "W")], dashboard)
-    finding = find("template_load", dashboard, home, {"{{ user }}": use})
-    assert [item.key for item in finding.advice] == ["no_helper"]
-    assert not finding.snippets
-
-
-@pytest.mark.parametrize("expected_lingering_timers", [True])
-async def test_template_helper_works(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory
-) -> None:
-    """Test the code for the sensor in Home Assistant."""
-    hass.states.async_set("light.one", "on")
-    hass.states.async_set("light.two", "off")
-    template = (
-        "{% set ns = namespace(found=[]) %}\n"
-        "{% for entity in states.light if entity.state == 'on' %}\n"
-        "  {% set ns.found = ns.found + [entity.entity_id] %}\n"
-        "{% endfor %}\n{{ ns.found }}\n"
-    )
-    card = {
-        "type": "custom:auto-entities",
-        "card": {"type": "entities", "title": "Lights (> 2 h)"},
-        "filter": {"template": template},
+    new = {
+        "type": "tile",
+        "same": [1],
+        "value": "b",
+        "new_name": {"x": 1},
+        "list": ["a", {"c": 1}],
+        "deep": [{"key": "`c`"}],
+        "added": [1, 2],
     }
-    (node, *_) = walk(one_view(card))
-    result = template_helper(node, ("filter", "template"), template, is_list=False)
-    assert result is not None
-    helper, new = result
-    text = to_yaml(helper)
-    assert "found: |" in text
-    assert await async_setup_component(hass, "template", yaml.safe_load(text))
-    await hass.async_block_till_done()
-    used = Template(new["filter"]["template"], hass)
-    # Nothing is known before the first calculation.
-    assert used.async_render() == []
-    freezer.tick(301)
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
-    assert used.async_render() == ["light.one"]
-    state = hass.states.get("sensor.lights_2_h_dashboard")
-    assert state is not None
-    assert state.state == "1"
-    assert card["filter"] == {"template": template}
+    dashboard = one_view(old, old, {"type": "clock"})
+    finding = find_nothing()
+    path = ("views", 0, "cards")
+    finding.edits = [
+        ((*path, 0), lambda card: [new]),
+        ((*path, 1), lambda card: [new]),
+        ((*path, 2), lambda card: []),
+    ]
+    finding.rows = rows_of(dashboard, finding)
+    assert finding.rows == [
+        Row("", "value: a", "value: b", 2),
+        Row("", "old_name:", "new_name:", 2),
+        Row("", "gone: true", None, 2),
+        Row("list", "b", None, 2),
+        Row("deep > 1", "key: a|b", "key: `c`", 2),
+        Row("", None, "added: [1, 2]", 2),
+        Row("", '{"type": "clock"}', None),
+    ]
+    text = comparison(finding, for_dashboards("en"))
+    assert text.startswith("| Place | Now | New |\n|---|---|---|\n")
+    # Neither a bar nor a quote breaks the table.
+    assert "| deep > 1 (2 ×) | `key: a\\|b` | `key: 'c'` |" in text  # noqa: RUF001
+    finding.rows = [Row("", str(number), None) for number in range(10)]
+    assert "And 2 more differences." in comparison(finding, for_dashboards("en"))
+    finding.rows = []
+    assert comparison(finding, for_dashboards("en")) == ""
 
 
-def test_code_for_a_template() -> None:
-    """Test both steps for the template of a filter."""
-    dashboard, home = problem_dashboard(), problem_home()
-    finding = find("template_load_time", dashboard, home, PROBLEM_TEMPLATES)
-    assert [item.kind for item in finding.snippets] == [Kind.HELPER, Kind.CARD]
-    assert MATTER_TEMPLATE in str(finding.snippets[0].code)
-    assert "state_attr('sensor." in finding.snippets[1].code["filter"]["template"]
+def find_nothing() -> Finding:
+    """Return a finding without any content."""
+    return Finding("unknown_key", Group.ERROR, Certainty.CERTAIN, Effort.NONE, [])
 
 
 # Dialog and report
@@ -234,7 +195,7 @@ def label(assistant: Assistant, text: str) -> str:
 async def test_solve_in_the_dialog(
     hass: HomeAssistant, client: MockHAClientWebSocket
 ) -> None:
-    """Test the code, a direct change, and taking it back without a project."""
+    """Test the comparison and the code without a project."""
     source = with_problems()
     await save_dashboard(client, SOURCE, source)
     entry = await setup_entry(hass)
@@ -242,55 +203,29 @@ async def test_solve_in_the_dialog(
     await assistant.start({"source": SOURCE, "goal": "check"}, "details")
     assert "*Suggestion:*" in assistant.texts["details"]
     await assistant.submit("result", "solve")
-    await assistant.submit({"finding": label(assistant, "Fixed colors")})
+    await assistant.submit({"finding": label(assistant, "colour")})
     assert assistant.result["step_id"] == "solution"
-    assert assistant.options("action") == ["apply", "back", "accept"]
+    assert assistant.options("action") == ["back", "accept"]
     assert "Show code editor" in assistant.texts["code"]
+    assert "| Card | `colour: red` | – |" in assistant.texts["comparison"]
     keys = {str(key): key for key in assistant.result["data_schema"].schema}
     code = keys["code"].description["suggested_value"]
     assert code["entity"] == "light.living_room"
-    assert "color" not in code
-    # Nothing happens without being asked for.
+    assert "colour" not in code
     await assistant.submit({"code": code, "action": "back"})
-    assert await read_dashboard(hass, SOURCE) == source
-    assert "undo" not in assistant.result["menu_options"]
+    assert assistant.result["step_id"] == "result"
 
     await assistant.submit("solve")
-    await assistant.submit({"finding": label(assistant, "Fixed colors")})
-    await assistant.submit({"action": "apply"})
-    assert assistant.result["step_id"] == "result"
-    assert "red" not in str(await read_dashboard(hass, SOURCE))
-    await assistant.submit("undo")
-    assert "Fixed colors" in assistant.texts["title"]
-    await assistant.submit({})
-    assert assistant.result["step_id"] == "result"
-    assert await read_dashboard(hass, SOURCE) == source
-
-    await assistant.submit("solve")
-    await assistant.submit({"finding": label(assistant, "Fixed colors")})
+    await assistant.submit({"finding": label(assistant, "colour")})
     await assistant.submit({"action": "accept"})
     await assistant.submit("solve")
-    assert "Fixed colors" not in str(assistant.options("finding"))
+    assert "colour" not in str(assistant.options("finding"))
     # A card which has to be deleted has no code.
     await assistant.submit({"finding": label(assistant, "light.gone")})
     assert "Delete this card" in assistant.texts["code"]
     assert "code" not in assistant.result["data_schema"].schema
     assert not entry.subentries
-
-
-async def test_original_changed_while_the_dialog_is_open(
-    hass: HomeAssistant, client: MockHAClientWebSocket
-) -> None:
-    """Test that newer changes are never overwritten."""
-    source = with_problems()
-    await save_dashboard(client, SOURCE, source)
-    assistant = Assistant(hass, await setup_entry(hass))
-    await assistant.start({"source": SOURCE, "goal": "check"}, "solve")
-    await assistant.submit({"finding": label(assistant, "Fixed colors")})
-    source["views"][1]["title"] = "Changed"
-    await save_dashboard(client, SOURCE, source)
-    await assistant.submit({"action": "apply"})
-    assert assistant.result["errors"] == {"base": "not_applied"}
+    # The original is only read.
     assert await read_dashboard(hass, SOURCE) == source
 
 
@@ -300,11 +235,11 @@ async def test_several_steps_in_the_dialog(
     """Test a finding with more than one card."""
     source = with_problems()
     cards = source["views"][0]["sections"][0]["cards"]
-    cards.append({"type": "tile", "entity": "switch.pump", "color": "blue"})
+    cards.append({"type": "tile", "entity": "switch.pump", "colour": "blue"})
     await save_dashboard(client, SOURCE, source)
     assistant = Assistant(hass, await setup_entry(hass))
     await assistant.start({"source": SOURCE, "goal": "check"}, "solve")
-    await assistant.submit({"finding": label(assistant, "Fixed colors")})
+    await assistant.submit({"finding": label(assistant, "colour")})
     for number in ("1 / 2", "2 / 2", "1 / 2"):
         assert assistant.texts["code"].startswith(number)
         await assistant.submit({"action": "next"})
@@ -316,7 +251,7 @@ async def test_code_in_the_report(
     """Test that the code is folded, and that its templates stay as they are."""
     source = with_problems()
     cards = source["views"][0]["sections"][0]["cards"]
-    cards.append({"type": "markdown", "content": "{{ now() }}", "visibility": None})
+    cards.append({"type": "markdown", "content": "{{ now() }}", "colour": "{{ 1 }}"})
     await save_dashboard(client, SOURCE, source)
     await create_project(hass, client, "check")
     report = view(await read_dashboard(hass, "example-new"), REPORT_PATH)
@@ -327,4 +262,6 @@ async def test_code_in_the_report(
         if "<details>" in card.get("content", "")
     ]
     (found,) = [text for text in texts if "type: markdown" in text]
-    assert "{{ now() }}" in Template(found, hass).async_render(parse_result=False)
+    shown = Template(found, hass).async_render(parse_result=False)
+    assert "{{ now() }}" in shown
+    assert "| Card | `colour: {{ 1 }}` | – |" in shown

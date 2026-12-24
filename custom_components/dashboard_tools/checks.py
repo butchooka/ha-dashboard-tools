@@ -19,79 +19,28 @@ from .filters import (
     conditions,
     evaluate,
     filters_of,
-    is_moving,
     matches,
     rules_of,
 )
-from .findings import (
-    CLEANUP,
-    Advice,
-    Change,
-    Finding,
-    Kind,
-    Snippet,
-    remove_card,
-    without,
-)
-from .helpers import template_helper
-from .lists import GROUPS, native_list, title_of
+from .findings import CLEANUP, Advice, Change, Finding, remove_card, without
 from .neutral import as_list
-from .rules import CardRule, Config, Deprecation, Rules, is_since
-from .snapshot import Entity, Resource, Snapshot
+from .rules import CardRule, Config, Deprecation, Rules, is_same_release, is_since
+from .snapshot import Entity, Snapshot
 from .walk import Node, Path, checksum, entity_ids, own, strings, walk
 
 FILTER = "custom:auto-entities"
-_FLOORPLAN = "custom:floorplan-card"
 
-# Up to this number of entities, a list by hand is clearer than a filter.
-_SHORT_LIST = 15
-# A device with less entities fits onto a dashboard.
-_MANY_OF_A_DEVICE = 10
-_MANY_FILTERS = 3
 # Integrations create these entities only when they are needed.
 _TEMPORARY_DOMAINS = {"geo_location"}
-# A template which watches more entities than this is worth a look.
-_MANY_ENTITIES = 50
-_LONG_HISTORY = 72
-_SHORT_HISTORY = 24
-_LARGE_FILE = 500_000
 # More names would not help to recognize the problem.
 _MANY_NAMES = 5
 # Two cards with this share of common entities show the same.
 _SAME_CARD = 0.8
 _SAME_CARD_ENTITIES = 5
-# For these, the color of a tile depends on the state.
-_STATE_COLORS = {
-    "alarm_control_panel",
-    "binary_sensor",
-    "climate",
-    "cover",
-    "fan",
-    "input_boolean",
-    "light",
-    "lock",
-    "media_player",
-    "person",
-    "switch",
-    "vacuum",
-    "valve",
-}
 _CONTROLLED = {"climate", "cover", "light", "media_player", "switch"}
 _COMPARED_STATE = re.compile(r"state\s*===?\s*[\"'](\w+)[\"']")
 _LANDSCAPE = re.compile(r"landscape|quer|horizontal|desktop|wide", re.IGNORECASE)
 _PORTRAIT = re.compile(r"portrait|hoch|vertical|mobile|phone|handy", re.IGNORECASE)
-# Texts and spaces can be there twice.
-_NO_DUPLICATE = {"heading", "markdown", "custom:mushroom-empty-card", "custom:gap-card"}
-
-
-@dataclass(frozen=True, slots=True)
-class TemplateUse:
-    """What causes a template to be calculated again."""
-
-    entities: frozenset[str] = frozenset()
-    time: bool = False
-    # Result of the template of a filter
-    result: tuple[str, ...] = ()
 
 
 @dataclass(slots=True)
@@ -101,7 +50,6 @@ class Checker:
     config: Config
     snapshot: Snapshot
     rules: Rules
-    templates: Mapping[str, TemplateUse] = field(default_factory=dict)
     _nodes: list[Node] = field(init=False)
     _selections: dict[Path, Selection] = field(init=False)
 
@@ -131,22 +79,6 @@ class Checker:
             self._deprecated,
             self._successors,
             self._announcements,
-            self._masonry,
-            self._templates,
-            self._history,
-            self._many_filters,
-            self._resources,
-            self._merged_filters,
-            self._device_filters,
-            self._fixed_filters,
-            self._useless_excludes,
-            self._duplicates,
-            self._single_use,
-            self._fixed_colors,
-            self._defaults,
-            self._empty_values,
-            self._same_as_entity,
-            self._paths,
         )
         found = [finding for check in checks for finding in check()]
         order = list(Group)
@@ -236,7 +168,8 @@ class Checker:
         if (old := self._selections.get(node.path)) is None or old.template:
             return []
         now = set(evaluate(new, self.snapshot).current)
-        return [
+        numbers = {"before": str(len(old.current)), "after": str(len(now))}
+        return [Advice("matches", numbers)] + [
             Advice(key, {"entities": self._names(items)})
             for key, items in (
                 ("wrongly_shown", set(old.current) - now),
@@ -486,16 +419,12 @@ class Checker:
 
     def _deprecated(self) -> Iterator[Finding]:
         """Find keys which will be replaced."""
-        version = self.snapshot.home_assistant
-        # Usually several keys of the same card at once
-        later: dict[tuple[str, str], list[tuple[Deprecation, Node]]] = {}
         for item in self.rules.all_deprecated:
+            if item.since and not is_since(self.snapshot.home_assistant, item.since):
+                # Nobody can do anything before the update.
+                continue
             nodes = [node for node in self._nodes if self._uses(node, item)]
             if not nodes:
-                continue
-            if item.since and not is_since(version, item.since):
-                group = later.setdefault((item.since, item.source), [])
-                group.extend((item, node) for node in nodes)
                 continue
             change = _migration(item)
             yield Finding(
@@ -513,22 +442,6 @@ class Checker:
                 edits=[(node.path, change) for node in nodes],
                 decision=CLEANUP,
             )
-        for (since, source), found in later.items():
-            places = {node.path: Place.of(node) for _, node in found}
-            yield Finding(
-                "deprecated_later",
-                Group.FUTURE,
-                Certainty.CERTAIN,
-                Effort.LOW,
-                list(places.values()),
-                {
-                    "key": ", ".join(sorted({item.key for item, _ in found})),
-                    "use": ", ".join(sorted({item.use for item, _ in found})),
-                    "version": since,
-                    "count": str(len(found)),
-                },
-                source=source,
-            )
 
     def _uses(self, node: Node, item: Deprecation) -> bool:
         """Return True if a card uses a deprecated key."""
@@ -541,9 +454,24 @@ class Checker:
         types = item.badges if node.is_badge else item.cards
         if node.type not in types and ("*" not in types or node.is_badge):
             return False
+        if not self._knows_replacement(node, item):
+            return False
         if item.nested:
             return _count_key(node, item) > 0
         return item.key in node.config
+
+    def _knows_replacement(self, node: Node, item: Deprecation) -> bool:
+        """Return False if the installed card would ignore the new key."""
+        rule = self._rule(node)
+        if rule is None:
+            return True
+        if rule.family is None:
+            installed = self.snapshot.versions.get((rule.repository or "").lower())
+            # Without a known version, the suggestion could break the card.
+            return item.version is None or is_since(installed, item.version)
+        family = self.rules.families[rule.family]
+        installed = self.snapshot.versions.get(family.repository.lower())
+        return installed is None or is_since(installed, family.first_version)
 
     def _successors(self) -> Iterator[Finding]:
         """Find cards whose project has ended, or continues at another place."""
@@ -583,12 +511,12 @@ class Checker:
             )
 
     def _announcements(self) -> Iterator[Finding]:
-        """Mention changes of the next version which affect this dashboard."""
+        """Mention changes of the installed version which affect this dashboard."""
         cards = Counter(
             node.type for node in self._nodes if node.type.startswith("custom:")
         )
         for item in self.rules.families["native"].announcements:
-            if cards and not is_since(self.snapshot.home_assistant, item["since"]):
+            if cards and is_same_release(self.snapshot.home_assistant, item["since"]):
                 yield Finding(
                     item["key"],
                     Group.FUTURE,
@@ -598,566 +526,6 @@ class Checker:
                     {"cards": ", ".join(sorted(cards)), "version": item["since"]},
                     source=item["source"],
                 )
-
-    def _masonry(self) -> Iterator[Finding]:
-        """Find views with the old layout."""
-        views = [
-            (index, view)
-            for index, view in enumerate(self.config.get("views", ()))
-            if isinstance(view, dict)
-            and view.get("type", "masonry") == "masonry"
-            and not view.get("panel")
-            and view.get("cards")
-            and "strategy" not in view
-        ]
-        if views:
-            yield Finding(
-                "masonry",
-                Group.FUTURE,
-                Certainty.POSSIBLE,
-                Effort.NONE,
-                [
-                    Place(str(view.get("title") or index + 1), "view")
-                    for index, view in views
-                ],
-                {"count": str(len(views))},
-                edits=[(("views", index), to_sections) for index, _ in views],
-                decision="masonry",
-            )
-
-    # Load
-
-    def _templates(self) -> Iterator[Finding]:
-        """Find templates which are calculated very often."""
-        for node in self._nodes:
-            for path, text in strings(own(node.config)):
-                use = self.templates.get(text)
-                if use is None or len(use.entities) <= _MANY_ENTITIES:
-                    continue
-                rate = self.snapshot.rate(use.entities) + use.time
-                helper = template_helper(node, path, text, is_list=bool(use.result))
-                yield Finding(
-                    "template_load_time" if use.time else "template_load",
-                    Group.LOAD,
-                    Certainty.CERTAIN if self.snapshot.changes else Certainty.LIKELY,
-                    Effort.LOW,
-                    [Place.of(node)],
-                    {
-                        "key": str(path[-1]) if path else "",
-                        "count": str(len(use.entities)),
-                        "rate": f"{rate:.0f}",
-                    },
-                    advice=[Advice("helper" if helper else "no_helper")],
-                    snippets=[
-                        Snippet(kind, Place.of(node), code)
-                        for kind, code in zip(
-                            (Kind.HELPER, Kind.CARD), helper or (), strict=False
-                        )
-                    ],
-                )
-
-    def _history(self) -> Iterator[Finding]:
-        """Find charts which load a long history."""
-        for node in self._nodes:
-            rule = self._rule(node)
-            hours = node.config.get("hours_to_show")
-            if not isinstance(hours, int | float) or hours < _LONG_HISTORY:
-                continue
-            if node.type != "history-graph" and (rule is None or not rule.history):
-                continue
-            entities = sorted(_entities(node, only_own=True))
-            statistics = entities and all(
-                self.snapshot.attributes(entity).get("state_class")
-                for entity in entities
-            )
-            new = None
-            if node.type == "history-graph" and statistics:
-                new = _statistics_graph(node.config, hours)
-            shorter = _with(hours_to_show=_SHORT_HISTORY)
-            yield Finding(
-                "history_long" if new else "history_shorter",
-                Group.LOAD,
-                Certainty.CERTAIN,
-                Effort.NONE if new else Effort.LOW,
-                [Place.of(node)],
-                {"hours": f"{hours:g}", "count": str(len(entities))},
-                edits=[(node.path, _use_statistics(hours) if new else shorter)],
-                decision=f"history_long_{checksum(node.config)[:8]}" if new else None,
-                before=[node.config],
-                after=[new] if new else [],
-            )
-
-    def _many_filters(self) -> Iterator[Finding]:
-        """Find views in which many cards look at all entities."""
-        views: dict[int, list[Node]] = {}
-        for node in self._nodes:
-            if node.type == FILTER:
-                views.setdefault(node.view, []).append(node)
-        many = [nodes for nodes in views.values() if len(nodes) >= _MANY_FILTERS]
-        if many:
-            # The same suggestions as for the single cards, but all at once
-            better = {
-                path: finding
-                for check in (
-                    self._empty_filters,
-                    self._merged_filters,
-                    self._device_filters,
-                    self._fixed_filters,
-                )
-                for finding in check()
-                for path, _ in finding.edits
-            }
-            nodes = [node for group in many for node in group]
-            paths = {node.path for node in nodes}
-            edits = [
-                edit
-                for finding in {id(item): item for item in better.values()}.values()
-                for edit in finding.edits
-                if edit[0] in paths
-            ]
-            rate = sum((self.snapshot.changes or {}).values())
-            yield Finding(
-                "filter_load",
-                Group.LOAD,
-                Certainty.CERTAIN if self.snapshot.changes else Certainty.LIKELY,
-                Effort.LOW,
-                [
-                    Place(group[0].view_title, FILTER, str(len(group)), group[0].view)
-                    for group in many
-                ],
-                {
-                    "count": str(sum(map(len, views.values()))),
-                    "entities": str(len(self.snapshot.entities)),
-                    "rate": f"{rate:.0f}",
-                },
-                edits=edits,
-                advice=[
-                    self._filter_advice(node, node.path in better) for node in nodes
-                ],
-            )
-
-    def _filter_advice(self, node: Node, replaceable: bool) -> Advice:
-        """Return what to do with a single filter card."""
-        selection = self._selections.get(node.path)
-        rules = filters_of(node.config, "include")
-        if replaceable:
-            key = "filter_replace"
-        elif selection is None:
-            key = "filter_keep"
-        elif selection.template:
-            key = "filter_template"
-        elif rules and all(GROUPS & set(map(base_name, rule)) for rule in rules):
-            key = "filter_group"
-        elif len(selection.possible) > _SHORT_LIST:
-            key = "filter_many"
-        else:
-            key = "filter_keep"
-        count = str(len(selection.possible)) if selection else "?"
-        name = title_of(node.config) or str(
-            (node.config.get("card") or {}).get("type") or node.type
-        )
-        return Advice(key, {"view": node.view_title, "card": name, "count": count})
-
-    def _resources(self) -> Iterator[Finding]:
-        """Find additional files which are not needed, or very large."""
-        used = {item.removeprefix("custom:") for item in self.snapshot.used_types}
-        names: dict[str, Resource] = {}
-        for resource in self.snapshot.resources:
-            if resource.name in names and resource.name:
-                yield self._resource("resource_twice", resource, Certainty.CERTAIN)
-                continue
-            names[resource.name] = resource
-            if self._is_used(resource, used) is False:
-                known = resource.elements is not None
-                yield self._resource(
-                    "resource_unused"
-                    if resource.from_marketplace or resource.url.startswith("/local/")
-                    else "resource_unused_integration",
-                    resource,
-                    Certainty.LIKELY if known else Certainty.POSSIBLE,
-                )
-            elif (resource.size or 0) > _LARGE_FILE:
-                yield self._resource("resource_large", resource, Certainty.CERTAIN)
-
-    def _resource(self, key: str, resource: Resource, certainty: Certainty) -> Finding:
-        """Return a finding for a file."""
-        size = f"{resource.size / 1000:.0f}" if resource.size else "?"
-        return Finding(
-            key,
-            Group.LOAD,
-            certainty,
-            Effort.LOW,
-            [],
-            {"file": resource.url.partition("?")[0], "size": size},
-            advice=self._users(resource) if key == "resource_large" else [],
-        )
-
-    def _users(self, resource: Resource) -> list[Advice]:
-        """Return which cards of this dashboard need a file."""
-        elements = resource.elements or ()
-        users = Counter(
-            (node.view_title, element)
-            for node in self._nodes
-            if (element := node.type.removeprefix("custom:")) != node.type
-            and element in elements
-        )
-        if not users:
-            return [Advice("used_elsewhere")]
-        cards = ", ".join(
-            f"{view} > {card} ({count})" for (view, card), count in users.items()
-        )
-        return [Advice("used_by", {"cards": cards})]
-
-    def _is_used(self, resource: Resource, used: set[str]) -> bool | None:
-        """Return if any dashboard uses a file, None if nobody can know."""
-        for name, keys in self.rules.extensions.items():
-            if name in (resource.name.lower(), resource.folder.lower()):
-                return any(key in self.snapshot.used_keys for key in keys) or None
-        if resource.elements is not None:
-            if not resource.elements:
-                return None
-            return any(
-                element == item or element.startswith(f"{item}-") or item in element
-                for element in resource.elements
-                for item in used
-            )
-        name = resource.name.lower().removesuffix(".min")
-        words = [word for word in re.split(r"[^a-z0-9]+", name) if len(word) > 3]
-        generic = {"card", "cards", "lovelace", "bundle", "main", "index"}
-        words = [word for word in words if word not in generic]
-        if not words:
-            return None
-        return any(word in item for word in words for item in used)
-
-    # Simplifications
-
-    def _merged_filters(self) -> Iterator[Finding]:
-        """Find filters which only differ in the state."""
-        for nodes in self._state_filters():
-            first = nodes[0]
-            merge = _merge_filters([node.config for node in nodes])
-            yield Finding(
-                "filter_merge",
-                Group.SIMPLIFY,
-                Certainty.CERTAIN,
-                Effort.NONE,
-                [Place.of(node) for node in nodes],
-                {"count": str(len(self._selections[first.path].possible))},
-                edits=[
-                    (first.path, merge),
-                    *((node.path, remove_card) for node in nodes[1:]),
-                ],
-                decision=f"filter_merge_{checksum(first.config)[:8]}",
-                before=[node.config for node in nodes],
-                after=merge(first.config),
-            )
-
-    def _state_filters(self) -> list[list[Node]]:
-        """Return filters next to each other with the same entities."""
-        groups: dict[tuple[Any, ...], list[Node]] = {}
-        for node, selection in self._filters():
-            if (
-                selection.possible
-                and not selection.template
-                and all(_state_of(rule) for rule in filters_of(node.config, "include"))
-            ):
-                key = (node.path[:-1], frozenset(selection.possible))
-                groups.setdefault(key, []).append(node)
-        return [nodes for nodes in groups.values() if len(nodes) > 1]
-
-    def _device_filters(self) -> Iterator[Finding]:
-        """Find filters which list a complete device."""
-        for node, selection in self._filters():
-            devices = {
-                entity.device
-                for item in selection.possible
-                if (entity := self.snapshot.entities.get(item))
-            }
-            if (
-                selection.template
-                or len(selection.possible) < _MANY_OF_A_DEVICE
-                or any(
-                    is_moving(rule)
-                    for part in ("include", "exclude")
-                    for rule in filters_of(node.config, part)
-                )
-                or len(devices) != 1
-                or not (device_id := devices.pop())
-                or node.path in self._merged_paths()
-            ):
-                continue
-            name = self._device_name(device_id, [])
-            link = {
-                "type": "shortcut",
-                "label": title_of(node.config) or name,
-                "icon": "mdi:devices",
-                "tap_action": {
-                    "action": "navigate",
-                    "navigation_path": f"/config/devices/device/{device_id}",
-                },
-            }
-            yield Finding(
-                "filter_device",
-                Group.SIMPLIFY,
-                Certainty.CERTAIN,
-                Effort.NONE,
-                [Place.of(node)],
-                {"device": name, "count": str(len(selection.possible))},
-                edits=[(node.path, _replace(link))],
-                decision=f"filter_device_{checksum(node.config)[:8]}",
-                before=[node.config],
-                after=[link],
-            )
-
-    def _merged_paths(self) -> set[Path]:
-        """Return the filters for which there is a better suggestion."""
-        return {node.path for nodes in self._state_filters() for node in nodes}
-
-    def _fixed_filters(self) -> Iterator[Finding]:
-        """Find filters with a short list of entities."""
-        merged = self._merged_paths()
-        for node, selection in self._filters():
-            count = len(selection.possible)
-            devices = {
-                self.snapshot.entities[item].device
-                for item in selection.possible
-                if item in self.snapshot.entities
-            }
-            if (
-                selection.template
-                or not 0 < count <= _SHORT_LIST
-                or node.path in merged
-                or (
-                    count >= _MANY_OF_A_DEVICE
-                    and len(devices) == 1
-                    and None not in devices
-                )
-            ):
-                continue
-            native = native_list(node, selection, self.snapshot)
-            if native is None:
-                continue
-            kind, cards = native
-            yield Finding(
-                f"filter_fixed_{kind}",
-                Group.SIMPLIFY,
-                Certainty.CERTAIN,
-                Effort.NONE,
-                [Place.of(node)],
-                {"count": str(count)},
-                edits=[(node.path, _replace(*cards))],
-                decision=f"filter_fixed_{checksum(node.config)[:8]}",
-                before=[node.config],
-                after=cards,
-            )
-
-    def _useless_excludes(self) -> Iterator[Finding]:
-        """Find exclude rules without any effect."""
-        for node, selection in self._filters():
-            rules = filters_of(node.config, "exclude")
-            if selection.template or not selection.possible:
-                continue
-            useless = [
-                rule
-                for rule, found in zip(rules, selection.excludes, strict=True)
-                if not found and not is_moving(rule)
-            ]
-            if useless:
-                yield Finding(
-                    "exclude_useless",
-                    Group.SIMPLIFY,
-                    Certainty.CERTAIN,
-                    Effort.LOW,
-                    [Place.of(node)],
-                    {
-                        "count": str(len(useless)),
-                        "total": str(len(rules)),
-                        "filter": "`, `".join(map(_describe, useless)),
-                    },
-                )
-
-    def _duplicates(self) -> Iterator[Finding]:
-        """Find cards which exist twice in a view."""
-        known: dict[tuple[int, str], Node] = {}
-        for node in self._nodes:
-            if node.is_badge or node.parents or node.type in _NO_DUPLICATE:
-                continue
-            first = known.setdefault((node.view, checksum(node.config)), node)
-            if first is not node:
-                yield Finding(
-                    "duplicate_card",
-                    Group.SIMPLIFY,
-                    Certainty.CERTAIN,
-                    Effort.NONE,
-                    [Place.of(node)],
-                    {"card": node.type},
-                    edits=[(node.path, remove_card)],
-                    decision=f"duplicate_card_{checksum(node.config)[:8]}",
-                    before=[node.config, node.config],
-                    after=[node.config],
-                )
-
-    def _single_use(self) -> Iterator[Finding]:
-        """Find custom cards which are used only once."""
-        for node in self._nodes:
-            if not node.type.startswith("custom:"):
-                continue
-            if self.snapshot.used_types.get(node.type) != 1:
-                continue
-            rule = self._rule(node)
-            element = node.type.removeprefix("custom:")
-            own = [
-                item
-                for item in self.snapshot.resources
-                if element in (item.elements or ()) or item.name in element
-            ]
-            shipped = own and not any(
-                item.from_marketplace or item.url.startswith("/local/") for item in own
-            )
-            native = rule.native if rule else None
-            key = "single_use"
-            if shipped:
-                key = "single_use_integration"
-            elif native:
-                key = "single_use_native"
-            yield Finding(
-                key,
-                Group.SIMPLIFY,
-                Certainty.LIKELY,
-                Effort.LOW,
-                [Place.of(node)],
-                {"card": node.type, "native": native or ""},
-            )
-
-    def _fixed_colors(self) -> Iterator[Finding]:
-        """Find colors which hide the state."""
-        nodes = [
-            node
-            for node in self._nodes
-            if node.type in ("tile", "button")
-            and node.config.get("color") not in (None, "", "state")
-            and str(node.config.get("entity")).partition(".")[0] in _STATE_COLORS
-        ]
-        if nodes:
-            change = without("color")
-            yield Finding(
-                "fixed_color",
-                Group.SIMPLIFY,
-                Certainty.POSSIBLE,
-                Effort.NONE,
-                [Place.of(node) for node in nodes],
-                {"count": str(len(nodes))},
-                edits=[(node.path, change) for node in nodes],
-                decision="fixed_color",
-                before=[nodes[0].config],
-                after=change(nodes[0].config),
-            )
-
-    def _defaults(self) -> Iterator[Finding]:
-        """Find values which are the same as without the key."""
-        found = {}
-        for node in self._nodes:
-            rule = self._rule(node)
-            if rule is None or not self._is_covered(rule):
-                continue
-            keys = [
-                key
-                for key, value in rule.defaults.items()
-                if key in node.config
-                and node.config[key] == value
-                and type(node.config[key]) is type(value)
-            ]
-            if keys:
-                found[node.path] = (node, keys)
-        if found:
-            names = sorted({key for _, keys in found.values() for key in keys})
-            yield self._cleanup("defaults", found, names)
-
-    def _empty_values(self) -> Iterator[Finding]:
-        """Find keys without a value."""
-        found = {}
-        for node in self._nodes:
-            keys = [
-                key
-                for key, value in node.config.items()
-                if value in (None, "")
-                and key not in ("icon", "name", "heading", "title")
-            ]
-            if keys:
-                found[node.path] = (node, keys)
-        if found:
-            names = sorted({key for _, keys in found.values() for key in keys})
-            finding = self._cleanup("empty_values", found, names)
-            if any(node.type.startswith("custom:") for node, _ in found.values()):
-                # Other cards could have a different meaning for nothing.
-                finding.certainty = Certainty.LIKELY
-            yield finding
-
-    def _same_as_entity(self) -> Iterator[Finding]:
-        """Find names and icons which the entity already has."""
-        found = {}
-        for node in self._nodes:
-            rule = self._rule(node)
-            entity = self.snapshot.entities.get(str(node.config.get("entity")))
-            if entity is None or rule is None or rule.kind not in ("entity", "badge"):
-                continue
-            keys = [
-                key
-                for key, value in (("name", entity.name), ("icon", entity.icon))
-                if value and node.config.get(key) == value
-            ]
-            if keys:
-                found[node.path] = (node, keys)
-        if found:
-            names = sorted({key for _, keys in found.values() for key in keys})
-            yield self._cleanup("same_as_entity", found, names)
-
-    def _cleanup(
-        self, key: str, found: Mapping[Path, tuple[Node, list[str]]], names: list[str]
-    ) -> Finding:
-        """Return a finding for keys which can be removed."""
-        return Finding(
-            key,
-            Group.SIMPLIFY,
-            Certainty.CERTAIN,
-            Effort.NONE,
-            [Place.of(node) for node, _ in found.values()],
-            {
-                "count": str(sum(len(keys) for _, keys in found.values())),
-                "keys": ", ".join(names),
-            },
-            edits=[(path, without(*keys)) for path, (_, keys) in found.items()],
-            decision=CLEANUP,
-        )
-
-    def _paths(self) -> Iterator[Finding]:
-        """Find views without a stable address."""
-        views = self.config.get("views", ())
-        taken = {view.get("path") for view in views if isinstance(view, dict)}
-        edits: list[tuple[Path, Change]] = []
-        places = []
-        for index, view in enumerate(views):
-            if not isinstance(view, dict) or view.get("path") or "strategy" in view:
-                continue
-            title = str(view.get("title") or f"view {index + 1}")
-            path = base = slugify(title, separator="-") or f"view-{index + 1}"
-            number = 2
-            while path in taken:
-                path, number = f"{base}-{number}", number + 1
-            taken.add(path)
-            edits.append((("views", index), _with(path=path)))
-            places.append(Place(title, "view"))
-        if edits:
-            yield Finding(
-                "no_path",
-                Group.SIMPLIFY,
-                Certainty.CERTAIN,
-                Effort.NONE,
-                places,
-                {"count": str(len(edits))},
-                edits=edits,
-                decision=CLEANUP,
-            )
 
     # Helpers
 
@@ -1359,11 +727,6 @@ def _replace(*cards: Config) -> Change:
     return change
 
 
-def _with(**values: Any) -> Change:
-    """Return a change which sets some keys."""
-    return lambda card: [{**card, **values}]
-
-
 def _only_for(card: Config, orientation: str) -> Config:
     """Show a card only for one orientation of the screen."""
     query = f"(orientation: {orientation})"
@@ -1475,103 +838,3 @@ def _badge_display(badge: Config) -> list[Config]:
     elif kind == "minimal":
         result.setdefault("show_state", False)
     return [result]
-
-
-def _state_of(rule: Config) -> str | None:
-    """Return the state if this is the only thing in a rule which changes."""
-    moving = [key for key in conditions(rule) if is_moving({key: rule[key]})]
-    if len(moving) != 1 or base_name(moving[0]) != "state":
-        return None
-    state = rule[moving[0]]
-    return state if isinstance(state, str) else None
-
-
-def _merge_filters(cards: list[Config]) -> Change:
-    """Return a change to one filter for all states, in the same order as before."""
-    states = [_state_of(filters_of(card, "include")[0]) or "" for card in cards]
-    titles = [title_of(card) for card in cards]
-    common = [
-        rule
-        for rule in rules_of(cards[0], "exclude")
-        if all(rule in rules_of(card, "exclude") for card in cards)
-    ]
-
-    def change(card: Config) -> list[Config]:
-        result = deepcopy(card)
-        content = result["filter"]
-        for rule in rules_of(result, "include"):
-            for key in [key for key in rule if base_name(key) == "state"]:
-                del rule[key]
-            if isinstance(options := rule.get("options"), dict):
-                options.pop("color", None)
-        content.pop("exclude", None)
-        if common:
-            content["exclude"] = deepcopy(common)
-        result["sort"] = {"method": "state"}
-        if states != sorted(states):
-            result["sort"]["reverse"] = True
-        inner = result.get("card")
-        if isinstance(inner, dict) and "title" in inner:
-            inner["title"] = _common_title(titles)
-        return [result]
-
-    return change
-
-
-def _common_title(titles: list[str]) -> str:
-    """Return a title for several cards: what they have in common, or all of them."""
-    words = [title.split() for title in titles]
-    common = [word for word in words[0] if all(word in other for other in words)]
-    return " ".join(common) or " / ".join(dict.fromkeys(filter(None, titles)))
-
-
-def _use_statistics(hours: float) -> Change:
-    """Return a change to a chart with hourly values."""
-    return lambda card: [_statistics_graph(card, hours)]
-
-
-def _statistics_graph(config: Config, hours: float) -> Config:
-    """Return a chart with hourly values instead of every single change."""
-    keep = {
-        key: value
-        for key, value in config.items()
-        if key
-        in ("title", "entities", "grid_options", "visibility", "logarithmic_scale")
-    }
-    return {
-        "type": "statistics-graph",
-        **keep,
-        "days_to_show": max(1, round(hours / 24)),
-        "period": "hour" if hours <= 14 * 24 else "day",
-        "stat_types": ["mean", "min", "max"],
-    }
-
-
-def to_sections(view: Config) -> list[Config]:
-    """Return a view with sections. Large cards get one of their own."""
-    sections: list[Config] = []
-    small: list[Config] = []
-
-    def finish() -> None:
-        if small:
-            sections.append({"type": "grid", "cards": list(small)})
-            small.clear()
-
-    for card in view.get("cards", ()):
-        if not isinstance(card, dict):
-            continue
-        if card.get("type") in ("tile", "button", "sensor", "gauge"):
-            small.append(card)
-        elif card.get("type") == "heading":
-            finish()
-            small.append(card)
-        else:
-            finish()
-            wide = {
-                **card,
-                "grid_options": card.get("grid_options", {"columns": "full"}),
-            }
-            sections.append({"type": "grid", "cards": [wide]})
-    finish()
-    rest = {key: value for key, value in view.items() if key not in ("cards", "type")}
-    return [{**rest, "type": "sections", "max_columns": 4, "sections": sections}]

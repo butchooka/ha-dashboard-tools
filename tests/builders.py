@@ -4,16 +4,8 @@ from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from custom_components.dashboard_tools.checks import TemplateUse
 from custom_components.dashboard_tools.rules import Config, Rules, load_rules
-from custom_components.dashboard_tools.snapshot import (
-    Area,
-    Device,
-    Entity,
-    Resource,
-    Snapshot,
-)
-from custom_components.dashboard_tools.walk import walk
+from custom_components.dashboard_tools.snapshot import Area, Device, Entity, Snapshot
 
 RULES: Rules = load_rules()
 MUSHROOM = RULES.families["mushroom"]
@@ -73,16 +65,12 @@ def sensor(
 
 def snapshot(entities: Iterable[Entity], dashboard: Config, **details: Any) -> Snapshot:
     """Return the state of an artificial home."""
-    result = Snapshot(
+    return Snapshot(
         entities={item.entity_id: item for item in entities},
         home_assistant=RULES.families["native"].checked_version,
         now=NOW,
         **details,
     )
-    for node in walk(dashboard):
-        if node.type.startswith("custom:"):
-            result.used_types[node.type] = result.used_types.get(node.type, 0) + 1
-    return result
 
 
 def auto_entities(
@@ -359,38 +347,17 @@ def problem_home() -> Snapshot:
             device="speaker_2",
         ),
     ]
-    result = snapshot(
+    return snapshot(
         entities,
         problem_dashboard(),
         devices=devices,
         areas={"kitchen": Area("kitchen", "Kitchen")},
-        resources=[
-            Resource(
-                "/hacsfiles/lovelace-auto-entities/auto-entities.js",
-                90_000,
-                frozenset({"auto-entities"}),
-            ),
-            Resource(
-                "/hacsfiles/ha-floorplan/floorplan.js",
-                900_000,
-                frozenset({"floorplan-card"}),
-            ),
-            Resource("/router_tools/router-devices-card.js"),
-            Resource("/server_tools/server-overview.js"),
-        ],
-        versions={"thomasloven/lovelace-auto-entities": "1.16.1"},
+        resources=["/hacsfiles/lovelace-auto-entities/auto-entities.js"],
+        versions={
+            "thomasloven/lovelace-auto-entities": "1.16.1",
+            "experiencelovelace/ha-floorplan": "1.2.0",
+        },
     )
-    result.changes = dict.fromkeys(result.entities, 0.2)
-    return result
-
-
-PROBLEM_TEMPLATES = {
-    MATTER_TEMPLATE: TemplateUse(
-        frozenset(f"sensor.matter_{number}" for number in range(300)),
-        time=True,
-        result=("sensor.matter_1",),
-    )
-}
 
 
 def clean_dashboard() -> Config:

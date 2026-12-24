@@ -1,4 +1,4 @@
-"""Check, simplify, and convert dashboards. The original is only read."""
+"""Check and convert dashboards. The original is only read."""
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback

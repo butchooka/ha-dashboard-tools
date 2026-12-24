@@ -22,12 +22,6 @@
   "services": {
     "accept_finding": {
       "service": "mdi:check"
-    },
-    "apply_finding": {
-      "service": "mdi:auto-fix"
-    },
-    "undo": {
-      "service": "mdi:undo"
     }
   }
 }

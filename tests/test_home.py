@@ -1,6 +1,5 @@
 """Test what is read from Home Assistant."""
 
-import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -27,9 +26,10 @@ from .common import (
     TARGET,
     Assistant,
     add_resource,
-    create_dashboard,
     read_dashboard,
+    save_dashboard,
     setup_entry,
+    with_problems,
 )
 
 
@@ -51,7 +51,7 @@ async def test_snapshot(hass: HomeAssistant, client: MockHAClientWebSocket) -> N
     )
     hass.states.async_remove("switch.pump")
 
-    result = await home.async_snapshot(hass, {"light.kitchen": 2.0})
+    result = await home.async_snapshot(hass)
     lamp = result.entities["light.kitchen"]
     # The area belongs to the device.
     assert lamp.area == kitchen.id
@@ -61,7 +61,6 @@ async def test_snapshot(hass: HomeAssistant, client: MockHAClientWebSocket) -> N
     assert result.devices[lamp.device or ""].name == "Kitchen lamp"
     assert lamp.integration == "example"
     assert lamp.available
-    assert result.rate(["light.kitchen", "light.kitchen", "x.y"]) == 2.0
     # A disabled entity still exists.
     pump = result.entities["switch.pump"]
     assert not pump.has_state
@@ -143,88 +142,12 @@ def test_is_empty() -> None:
     assert not home.is_empty({"views": [{"cards": [heading]}]})
 
 
-async def test_resources(
-    hass: HomeAssistant, client: MockHAClientWebSocket, tmp_path: Path
-) -> None:
-    """Test files with cards."""
-    folder = tmp_path / "www" / "community" / "example"
-    folder.mkdir(parents=True)
-    (folder / "example.js").write_text(
-        'customElements.define("example-card", class extends HTMLElement {});'
-    )
-    (tmp_path / "secret.js").write_text('customElements.define("secret-card", X);')
-    urls = [
-        "/hacsfiles/example/example.js?tag=1",
-        "/local/community/example/example.js",
-        "/local/missing.js",
-        "/local/../secret.js",
-        "/some_integration/card.js",
-        "https://example.com/card.js",
-    ]
+async def test_resources(hass: HomeAssistant, client: MockHAClientWebSocket) -> None:
+    """Test the addresses of files with cards."""
+    urls = ["/hacsfiles/example/example.js?tag=1", "/some_integration/card.js"]
     for url in urls:
         await add_resource(client, url)
-    found = {item.url: item for item in (await home.async_snapshot(hass)).resources}
-    assert set(found) == set(urls)
-    for url in urls[:2]:
-        assert found[url].elements == {"example-card"}
-        assert found[url].size
-    for url in urls[2:]:
-        # Files outside of the folder are never opened.
-        assert found[url].size is None
-        assert found[url].elements is None
-
-
-async def test_used_cards(hass: HomeAssistant, client: MockHAClientWebSocket) -> None:
-    """Test that the cards of all dashboards count."""
-    card = {
-        "type": "custom:auto-entities",
-        "card_mod": {"style": "x"},
-        "filter": {"include": [{"options": {"type": "custom:example-card"}}]},
-    }
-    await create_dashboard(
-        client, "example-other", "Other", {"views": [{"cards": [card]}]}
-    )
-    result = await home.async_snapshot(hass)
-    assert result.used_types == {"custom:auto-entities": 1, "custom:example-card": 1}
-    assert "card_mod" in result.used_keys
-
-
-async def test_measurement(hass: HomeAssistant, client: MockHAClientWebSocket) -> None:
-    """Test that changes are counted."""
-    steps: list[float] = []
-
-    async def change() -> None:
-        await asyncio.sleep(0)
-        for number in range(3):
-            hass.states.async_set("sensor.outdoor_temperature", str(number))
-
-    task = hass.async_create_task(change())
-    result = await home.async_measure(hass, 0.2, steps.append)
-    await task
-    assert result == {"sensor.outdoor_temperature": pytest.approx(3 * 60 / 0.2)}
-    assert steps[0] == 0
-    assert steps == sorted(steps)
-
-
-async def test_templates(hass: HomeAssistant, client: MockHAClientWebSocket) -> None:
-    """Test what a template depends on."""
-    texts = [
-        "{{ states('light.kitchen') }}",
-        "{{ states.light | list | count }} {{ now() }}",
-        "{{ states | list | count }}",
-        "{{ ['light.kitchen'] }}",
-        "{{ broken",
-        "No template",
-    ]
-    config = {"views": [{"cards": [{"content": text} for text in texts]}]}
-    found = home.async_read_templates(hass, config)
-    assert set(found) == set(texts[:4])
-    assert found[texts[0]].entities == {"light.kitchen"}
-    assert found[texts[1]].entities == {"light.kitchen", "light.living_room"}
-    assert found[texts[1]].time
-    assert not found[texts[0]].time
-    assert len(found[texts[2]].entities) == len(hass.states.async_entity_ids())
-    assert found[texts[3]].result == ("light.kitchen",)
+    assert (await home.async_snapshot(hass)).resources == urls
 
 
 @pytest.mark.parametrize(
@@ -269,6 +192,7 @@ async def test_diagnostics(
     hass_client: ClientSessionGenerator,
 ) -> None:
     """Test the file for a bug report."""
+    await save_dashboard(client, SOURCE, with_problems())
     assert await async_setup_component(hass, "diagnostics", {})
     entry = await setup_entry(hass)
     assistant = Assistant(hass, entry)
@@ -281,4 +205,3 @@ async def test_diagnostics(
     (project,) = result["projects"]
     assert project["data"] == {"source": SOURCE, "goal": "check", "target": TARGET}
     assert project["pending"] is False
-    assert "changes" not in project

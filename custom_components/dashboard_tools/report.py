@@ -21,6 +21,7 @@ _MANY_PLACES = 4
 # More code would make the report hard to read.
 _MANY_SNIPPETS = 3
 _LONG_CODE = 5000
+_MANY_ROWS = 8
 _CARD_KEYS = ("cards", "elements", "entities")
 
 
@@ -47,6 +48,38 @@ def places_text(places: Sequence[Place], texts: Texts) -> str:
     return ", ".join(
         f"{view} ({count})" if count > 1 else view for view, count in views.items()
     )
+
+
+def comparison(finding: Finding, texts: Texts) -> str:
+    """Return a table with now and later side by side, empty without a suggestion."""
+    if not finding.rows:
+        return ""
+
+    def cell(text: str | None) -> str:
+        if text is None:
+            return "–"
+        # A line in a table ends at each bar, also inside of code.
+        return f"`{text.replace('`', "'").replace('|', '\\|')}`"
+
+    header = [texts.option("report", key) for key in ("where", "now", "later")]
+    lines = [f"| {' | '.join(header)} |", "|---|---|---|"]
+    for row in finding.rows[:_MANY_ROWS]:
+        where = row.where or texts.option("report", "card")
+        if row.count > 1:
+            where += f" ({row.count} ×)"  # noqa: RUF001
+        lines.append(f"| {where} | {cell(row.old)} | {cell(row.new)} |")
+    text = "\n".join(lines)
+    if (more := len(finding.rows) - _MANY_ROWS) > 0:
+        text += f"\n\n{texts.option('report', 'more_rows', count=str(more))}"
+    return text
+
+
+def raw(text: str) -> str:
+    """Return a text for a dashboard whose templates are not calculated."""
+    if "{{" not in text and "{%" not in text and "{#" not in text:
+        return text
+    # Nothing else can end the block.
+    return f"{{% raw %}}{text.replace('endraw', 'end raw')}{{% endraw %}}"
 
 
 def _place(place: Place, texts: Texts) -> str:
@@ -128,7 +161,7 @@ def finding_text(finding: Finding, texts: Texts, *, short: bool = False) -> str:
         place = f" – {places}" if places else ""
         suggestion = f"*{texts.option('report', 'suggestion')}:* {text('fix') or ''}"
         return f"- **{title}**{place}. {text('reason') or ''} {suggestion}"
-    loss = text("loss") or texts.option("report", "no_loss")
+    loss = text("loss")
     details = [
         f"{texts.option('report', 'effort')}: {texts.option('effort', finding.effort)}",
         f"{texts.option('report', 'certainty')}: "
@@ -143,7 +176,7 @@ def finding_text(finding: Finding, texts: Texts, *, short: bool = False) -> str:
         text("reason") or "",
         f"**{texts.option('report', 'suggestion')}:** {text('fix') or ''}",
         _advice(finding, texts),
-        f"**{texts.option('report', 'loss')}:** {loss}",
+        f"**{texts.option('report', 'loss')}:** {loss}" if loss else "",
         " · ".join(details),
     ]
     return "\n\n".join(line for line in lines if line)

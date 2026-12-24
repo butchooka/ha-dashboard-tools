@@ -2,24 +2,25 @@
 
 [English](README.md) · **Deutsch**
 
-Die Dashboard-Werkzeuge prüfen Dashboards auf Fehler, Last und veraltete Einstellungen und wandeln sie zwischen nativen Karten, Mushroom und Bubble Card um. Das Original ändert sich nur, wenn ein Vorschlag dort ausdrücklich angewendet wird. Das Ergebnis ist ein neues Dashboard, in dem sich die Möglichkeiten vor der Entscheidung mit den eigenen Entitäten vergleichen lassen.
+Die Dashboard-Werkzeuge prüfen Dashboards auf Fehler und abgekündigte Einstellungen und wandeln sie zwischen nativen Karten, Mushroom und Bubble Card um. Das Original wird nur gelesen. Das Ergebnis ist ein neues Dashboard, in dem sich die Möglichkeiten vor der Entscheidung mit den eigenen Entitäten vergleichen lassen.
 
 ![Derselbe Abschnitt mit nativen Karten, Mushroom und Bubble Card](docs/images/cards.de.png)
 
 ## Funktionen
 
-- **Prüfen:** findet Filter ohne Treffer, fehlende Entitäten, wirkungslose Einstellungen, abgekündigte Schlüssel, aufwendige Templates, ungenutzte Ressourcen und vieles mehr. Jeder Befund nennt Fundstelle, Grund, Vorschlag und was sich dadurch ändert.
+- **Prüfen:** findet Filter ohne Treffer, fehlende Entitäten, wirkungslose Einstellungen und abgekündigte Schlüssel. Jeder Befund nennt Fundstelle, Grund und Vorschlag.
+- **Jetzt und neu im Vergleich:** Gibt es einen fertigen Vorschlag, stehen der bisherige und der neue Wert nebeneinander. Bei übersetzten Wörtern in Filtern steht dabei, wie viele Entitäten die Karte jetzt und danach zeigt.
 - **Umwandeln:** zwischen nativen Karten, Mushroom und Bubble Card in jede Richtung. Entitäten, Namen, Bedienelemente, Aktionen, Sichtbarkeit und Layout bleiben gleich.
 - **Entscheiden mit echten Karten:** Gibt es kein genaues Gegenstück, stehen die Möglichkeiten A, B und C mit den eigenen Entitäten nebeneinander. Das neue Dashboard folgt der Auswahl sofort.
 - **Pop-ups:** Mit Bubble Card kann sich die Ansicht eines Raums als Pop-up öffnen.
 - **Nichts verschwindet stillschweigend:** Der Bericht nennt alles, was fehlt, anders aussieht oder unbekannt ist. Zu jeder entfallenen Funktion stehen die betroffenen Karten und eine Alternative.
 - **Raummeldungen bleiben:** Offene Fenster und Bewegung einer Bereichskarte stehen auch bei Mushroom und Bubble Card in der Raumkarte, auf Wunsch gesammelt oben oder in einer eigenen Ansicht.
-- **Befunde abarbeiten:** Jeder Befund im Bericht lässt sich mit einem Knopf bearbeiten, akzeptieren oder 30 Tage zurückstellen. Viele Vorschläge lassen sich direkt im Original anwenden und wieder zurücknehmen.
-- **Einzeln lösen:** Zu jedem Befund zeigt der Assistent die Lösung und das passende YAML zum Ersetzen, oder er wendet sie nach Bestätigung direkt an. Dafür braucht es kein neues Dashboard.
+- **Befunde abarbeiten:** Jeder Befund im Bericht lässt sich mit einem Knopf bearbeiten, akzeptieren oder 30 Tage zurückstellen.
+- **Einzeln ansehen:** Der Assistent zeigt jeden Befund mit dem Vergleich und dem passenden YAML zum Ersetzen. Dafür braucht es kein neues Dashboard.
 - **Links** führen in das neue Dashboard statt in das alte.
 - Entscheidungen und Bericht bestehen nur aus nativen Karten, die Einrichtung läuft vollständig über die Oberfläche. Deutsch und Englisch.
 
-![Auswahl, Ergebnis und Einzelheiten einer Prüfung](docs/images/check.de.png)
+![Ein Befund mit dem bisherigen und dem neuen Wert nebeneinander](docs/images/check.de.png)
 
 ## Voraussetzungen
 
@@ -44,7 +45,7 @@ Die Dashboard-Werkzeuge prüfen Dashboards auf Fehler, Last und veraltete Einste
 
 1. **Einstellungen** > **Dashboards** > **Dashboard hinzufügen** öffnen und ein **Neues Dashboard von Grund auf** anlegen. Keine Karten hinzufügen, die Überschrift von Home Assistant stört nicht.
 2. **Einstellungen** > **Geräte & Dienste** > **Integration hinzufügen** öffnen und **Dashboard-Werkzeuge** wählen. Das erste Projekt beginnt direkt danach. Für alle weiteren die Integration öffnen und **Dashboard prüfen oder umwandeln** wählen.
-3. Dashboard und Ziel wählen. Eine Prüfung zählt zusätzlich 30 Sekunden lang Zustandsänderungen, um die Last zu messen.
+3. Dashboard und Ziel wählen.
 4. Das Ergebnis ansehen und **Neues Dashboard erstellen** wählen. Mit **Befunde akzeptieren** geht eine Prüfung auch ganz ohne neues Dashboard.
 5. Das neue Dashboard hat am Ende zwei zusätzliche Ansichten: **Entscheidungen** und **Bericht**. Die Fragen beantworten, alles andere im Dashboard ändert sich sofort mit.
 6. **Abschließen** wählen. Das entfernt beide Ansichten und das Projekt, das neue Dashboard bleibt.
@@ -60,23 +61,19 @@ Wird das neue Dashboard vor dem Abschluss von Hand geändert, überschreibt es d
 ![Bericht mit Knöpfen an jedem Befund](docs/images/report.de.png)
 
 - **Bearbeiten** öffnet die Ansicht des Originals direkt im Bearbeitungsmodus. Der Bericht nennt Abschnitt und Karte, Überschriften zählen mit. Wenige Sekunden nach dem Speichern prüft sich der Bericht von selbst neu, erledigte Befunde verschwinden.
-- **Im Original anwenden** setzt den Vorschlag nach einer Rückfrage sofort im Original um. Den Knopf gibt es nur, wenn die Integration die Änderung selbst vornehmen kann. **Letzte Änderung zurücknehmen** stellt den vorherigen Stand wieder her, solange dieselbe Ansicht danach nicht geändert wurde.
 - **Akzeptieren** lässt alles, wie es ist, auch im neuen Dashboard. **Wieder anzeigen** macht das rückgängig. Kommt eine weitere Karte mit demselben Problem dazu, erscheint der Befund wieder.
 - **30 Tage zurückstellen** blendet den Befund aus, danach erscheint er von selbst wieder.
 - **Notiz** führt zur Integration. Dort beim Projekt das Zahnrad und **Befunde und Notizen** wählen. Hier lassen sich auch andere Zeiträume eintragen.
-- **Neu prüfen** liest das Original sofort erneut, zum Beispiel nach Änderungen an Entitäten. Die Last wird dabei nicht neu gemessen, das macht **Neu berechnen** beim Projekt.
+- **Neu prüfen** liest das Original sofort erneut, zum Beispiel nach Änderungen an Entitäten.
 
-Diese Knöpfe funktionieren nur für Administratoren. Akzeptierte und zurückgestellte Befunde gelten je Dashboard und bleiben auch nach **Abschließen** gespeichert, bis die Integration entfernt wird. Dashboards aus YAML-Dateien lassen sich nur von Hand ändern.
+Diese Knöpfe funktionieren nur für Administratoren. Akzeptierte und zurückgestellte Befunde gelten je Dashboard und bleiben auch nach **Abschließen** gespeichert, bis die Integration entfernt wird.
 
-### Befunde einzeln lösen
+### Befunde einzeln ansehen
 
-Beim Ergebnis einer Prüfung **Befunde einzeln lösen** und dann einen Befund wählen. Danach stehen dort Lösung, Fundstelle und das YAML der fertigen Karte:
+Beim Ergebnis einer Prüfung **Befunde einzeln ansehen** und dann einen Befund wählen. Danach stehen dort die Fundstelle, der Vergleich von jetzt und neu und das YAML der fertigen Karte:
 
-- **Von Hand:** das YAML kopieren, die genannte Karte bearbeiten, **Code-Editor anzeigen** wählen und alles ersetzen. Bei mehreren Karten führt **Nächsten Schritt zeigen** weiter.
-- **Jetzt im Original anwenden** ändert das Dashboard sofort. **Letzte Änderung zurücknehmen** steht danach beim Ergebnis.
+- **Ersetzen:** das YAML kopieren, die genannte Karte bearbeiten, **Code-Editor anzeigen** wählen und alles ersetzen. Bei mehreren Karten führt **Nächsten Schritt zeigen** weiter.
 - **So lassen und akzeptieren** blendet den Befund auch künftig aus.
-
-Bei vielen Filterkarten steht zu jeder Karte, ob sie ersetzbar ist und warum andere bleiben sollten. Für aufwendige Templates gibt es einen fertigen Template-Sensor für die `configuration.yaml` und die passende Karte dazu. Diese beiden Schritte gehen nur von Hand.
 
 Kurzes YAML steht zusätzlich ausklappbar im Bericht.
 
@@ -93,17 +90,12 @@ Das YAML enthält alle Empfehlungen, aber keine Entscheidungen und keinen Berich
 
 | Gruppe | Beispiele |
 | --- | --- |
-| Fehler | Filter ohne Treffer, übersetzte Wörter statt Zustände, fehlende Entitäten, unbekannte Schlüssel, zwei gleiche Karten gleichzeitig sichtbar, „nicht verfügbar“ sieht aus wie ein anderer Zustand |
-| Zukunft | Abgekündigte Schlüssel mit Quelle, Projekte mit Nachfolger oder ohne Updates, Ansichten ohne Abschnitte |
-| Last | Templates mit vielen Entitäten, lange Verlaufsdiagramme, viele Filterkarten, doppelte, ungenutzte und große Ressourcen |
-| Vereinfachung | Filter für kurze Listen, mehrere Filter für dieselben Entitäten, zusätzliche Karten mit nur einer Verwendung, feste Farben, Standardwerte, doppelte Karten |
+| Fehler | Filter ohne Treffer, übersetzte Wörter statt Zustände, fehlende Entitäten, unbekannte Schlüssel, zwei gleiche Karten gleichzeitig sichtbar, „nicht verfügbar“ sieht aus wie ein anderer Zustand, Geräte ohne Verbindung |
+| Zukunft | Abgekündigte Schlüssel mit Quelle, sobald die installierte Version den Ersatz kennt, Projekte mit Nachfolger oder ohne Updates |
 
 Kleine Korrekturen sind zusammen eine Frage. Alles andere lässt sich einzeln entscheiden.
 
-Bei Filtern gilt:
-
-- Kurze Listen werden zu Karten mit festen Entitäten. Filter nach Bereich, Etage, Label oder Gruppe bleiben, weil sie neue Geräte von selbst finden.
-- Regeln, die gerade nichts treffen, stehen nur im Bericht. Vielleicht sind sie für später gedacht.
+Filterregeln, die gerade nichts treffen, stehen nur im Bericht. Vielleicht sind sie für später gedacht.
 
 ### Wie Karten umgewandelt werden
 
@@ -136,7 +128,7 @@ Gleiche Fälle werden gemeinsam entschieden, zum Beispiel für alle Räume.
 - Neue Sensoren eines Raums erscheinen erst nach **Neu prüfen**, die Bereichskarte findet sie von selbst.
 - Karten anderer Projekte bleiben, wie sie sind. Von [button-card](https://github.com/custom-cards/button-card) werden nur einfache Karten ohne Templates umgewandelt.
 - Eigene Stile, zum Beispiel mit `card_mod`, werden nicht übernommen. Der Bericht nennt sie.
-- Die Last ist eine Stichprobe von 30 Sekunden und zu anderen Tageszeiten anders.
+- Die Prüfung kennt den Zweck einer Karte nicht. Ob sich ein Filter oder ein Template anders besser lösen lässt, beurteilt sie deshalb nicht.
 - Die Regeln gelten für bestimmte Versionen der Karten. Ist eine neuere installiert, erscheint ein Hinweis unter **Einstellungen** > **System** > **Reparaturen**.
 
 ## Lizenz

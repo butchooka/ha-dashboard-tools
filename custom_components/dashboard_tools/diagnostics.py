@@ -24,12 +24,7 @@ async def async_get_config_entry_diagnostics(
         "projects": [
             {
                 "data": dict(project.subentry.data),
-                **{
-                    key: value
-                    for key, value in asdict(project.saved).items()
-                    if key != "changes"
-                },
-                "measured_entities": len(project.saved.changes),
+                **asdict(project.saved),
             }
             for project in runtime.projects.values()
         ],

@@ -129,6 +129,15 @@ STATES: dict[str, tuple[str, dict[str, Any]]] = {
 }
 
 
+def with_problems() -> Config:
+    """Return the dashboard with two findings: an unknown key, and a lost entity."""
+    source = deepcopy(HOME)
+    cards = source["views"][0]["sections"][0]["cards"]
+    cards[2]["colour"] = "red"
+    cards.append({"type": "tile", "entity": "light.gone"})
+    return source
+
+
 async def create_dashboard(
     client: MockHAClientWebSocket,
     path: str,

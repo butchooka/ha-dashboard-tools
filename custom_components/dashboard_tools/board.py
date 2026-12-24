@@ -6,8 +6,6 @@ from typing import Any
 
 from .const import (
     ACTION_ACCEPT,
-    ACTION_APPLY,
-    ACTION_UNDO,
     ATTR_ACCEPTED,
     ATTR_DAYS,
     ATTR_FINDING,
@@ -23,17 +21,18 @@ from .neutral import as_list, with_entity
 from .report import (
     acceptance_text,
     code_text,
+    comparison,
     conversion_notes,
     coverage,
-    date_text,
     finding_text,
     findings_summary,
     places_text,
     question_reason,
     question_title,
+    raw,
 )
 from .rules import Config
-from .store import Acceptance, AppliedChange
+from .store import Acceptance
 from .texts import Texts
 
 DECISIONS_PATH = "dashboard-tools-decisions"
@@ -47,8 +46,6 @@ _SHORT_NAME = {"type": "entity"}
 _GROUP_ICONS = {
     Group.ERROR: "mdi:alert-circle-outline",
     Group.FUTURE: "mdi:calendar-clock",
-    Group.LOAD: "mdi:speedometer",
-    Group.SIMPLIFY: "mdi:broom",
 }
 
 
@@ -60,7 +57,6 @@ _OPTION_NOTES = {
 }
 # More links would not fit next to each other.
 _MAX_LINKS = 3
-_RESOURCES = "/config/lovelace/resources"
 _INTEGRATION = f"/config/integrations/integration/{DOMAIN}"
 
 
@@ -287,8 +283,7 @@ def _notes(
     elif not cards and option.key == "original":
         notes.append(texts.option("board", "no_change"))
     elif not cards:
-        key = "whole_view" if decision.kind == "masonry" else "nothing_left"
-        notes.append(texts.option("board", key))
+        notes.append(texts.option("board", "nothing_left"))
     elif len(cards) > _MAX_CARDS:
         count = str(len(cards) - _MAX_CARDS)
         notes.append(texts.option("board", "more_cards", count=count))
@@ -318,8 +313,6 @@ def report_view(
     entities: int,
     original: Original,
     accepted: Sequence[tuple[Finding, Acceptance]] = (),
-    changes: Sequence[AppliedChange] = (),
-    can_undo: bool = False,
     refresh: str | None = None,
 ) -> Config:
     """Return a view with everything the user should know."""
@@ -366,8 +359,6 @@ def report_view(
             cards.append(_text(acceptance_text(item, acceptance, texts)))
             cards.append(_buttons(_note(texts), _reopen(item, texts, original)))
         sections.append({"type": "grid", "cards": cards})
-    if changes and findings is not None:
-        sections.append(_changes(changes, texts, original, can_undo))
     if findings is None:
         sections.extend(
             {
@@ -396,11 +387,18 @@ def _finding(finding: Finding, texts: Texts, original: Original) -> list[Config]
         _heading(title.replace("`", ""), small=True),
         _text(
             "\n\n".join(
-                filter(None, (finding_text(finding, texts), code_text(finding, texts)))
+                filter(
+                    None,
+                    (
+                        finding_text(finding, texts),
+                        raw(comparison(finding, texts)),
+                        code_text(finding, texts),
+                    ),
+                )
             )
         ),
         # More buttons would not fit into one row on a phone.
-        _buttons(*_links(finding, texts, original), *_apply(finding, texts, original)),
+        _buttons(*_links(finding, texts, original)),
         _buttons(
             _action(
                 "mdi:check",
@@ -423,38 +421,19 @@ def _buttons(*buttons: Config) -> Config:
     return {"type": "heading", "badges": list(buttons)}
 
 
-def _action(
-    icon: str, text: str, action: str, data: Config, confirmation: str | None = None
-) -> Config:
+def _action(icon: str, text: str, action: str, data: Config) -> Config:
     """Return a small button for an action of this integration."""
     tap: Config = {
         "action": "perform-action",
         "perform_action": f"{DOMAIN}.{action}",
         "data": data,
     }
-    if confirmation:
-        tap["confirmation"] = {"text": confirmation}
     return {"type": "button", "icon": icon, "text": text, "tap_action": tap}
 
 
 def _ids(finding: Finding, original: Original) -> Config:
     """Return how an action finds a finding."""
     return {ATTR_PROJECT: original.project, ATTR_FINDING: finding.fingerprint}
-
-
-def _apply(finding: Finding, texts: Texts, original: Original) -> list[Config]:
-    """Return a button to change the original, if that is possible."""
-    if not finding.edits or not original.editable:
-        return []
-    return [
-        _action(
-            "mdi:auto-fix",
-            texts.option("report", "apply"),
-            ACTION_APPLY,
-            _ids(finding, original),
-            texts.option("report", "apply_confirm"),
-        )
-    ]
 
 
 def _reopen(finding: Finding, texts: Texts, original: Original) -> Config:
@@ -477,40 +456,15 @@ def _note(texts: Texts) -> Config:
     }
 
 
-def _changes(
-    changes: Sequence[AppliedChange], texts: Texts, original: Original, can_undo: bool
-) -> Config:
-    """Return a list of all changes to the original, the last one comes first."""
-    lines = "\n".join(
-        f"- {date_text(item.time, texts)}: {item.title}" for item in reversed(changes)
-    )
-    cards = [_heading(texts.option("report", "applied"), "mdi:auto-fix"), _text(lines)]
-    if can_undo:
-        undo = _action(
-            "mdi:undo",
-            texts.option("report", "undo"),
-            ACTION_UNDO,
-            {ATTR_PROJECT: original.project},
-            texts.option("report", "undo_confirm", title=changes[-1].title),
-        )
-        cards.append(_buttons(undo))
-    else:
-        cards.append(_text(texts.option("report", "undo_changed")))
-    return {"type": "grid", "cards": cards}
-
-
 def _links(finding: Finding, texts: Texts, original: Original) -> list[Config]:
     """Return buttons which lead to the cards of a finding."""
     word = texts.option("report", "edit" if original.editable else "show")
-    if finding.key.startswith("resource_"):
-        found = {_RESOURCES: texts.option("report", "resources")}
-    else:
-        views = {place.index: place.view for place in finding.places}
-        single = len(views) == 1
-        found = {
-            original.link(index): word if single else f"{word}: {view}"
-            for index, view in views.items()
-        }
+    views = {place.index: place.view for place in finding.places}
+    single = len(views) == 1
+    found = {
+        original.link(index): word if single else f"{word}: {view}"
+        for index, view in views.items()
+    }
     return [
         {
             "type": "button",

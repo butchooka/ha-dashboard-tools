@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Dashboard Tools",
-        "description": "Checks dashboards, and rebuilds them if you like: simpler, with less load, or with other cards.\n\nThe result is always a new dashboard. The original only changes if you explicitly apply a suggestion to it."
+        "description": "Checks dashboards for errors and deprecated settings, and rebuilds them with other cards if you like.\n\nThe result is always a new dashboard. The original is only read."
       }
     }
   },
@@ -23,7 +23,7 @@
             "goal": "Goal"
           },
           "data_description": {
-            "source": "The assistant only changes it if a suggestion is explicitly applied."
+            "source": "The assistant only reads it and does not change anything."
           }
         },
         "card_missing": {
@@ -42,13 +42,12 @@
             "details": "Show details",
             "user": "Other selection",
             "accept": "Accept findings",
-            "solve": "Solve findings one by one",
-            "undo": "Take back the last change"
+            "solve": "View findings one by one"
           },
           "menu_option_descriptions": {
             "target": "With all recommendations, to compare and decide",
             "yaml": "With all recommendations, to paste into a dashboard of your own",
-            "solve": "With YAML to replace, or apply it directly to the original"
+            "solve": "Now and new side by side, with YAML to copy"
           }
         },
         "details": {
@@ -137,30 +136,25 @@
         },
         "solve": {
           "title": "Choose a finding",
-          "description": "The solution and the matching YAML follow.",
+          "description": "Now and new follow side by side, together with the matching YAML.",
           "data": {
             "finding": "Finding"
           }
         },
         "solution": {
           "title": "Solution",
-          "description": "**{title}**\n\n{finding}\n\n{code}",
+          "description": "**{title}**\n\n{finding}\n\n{comparison}\n\n{code}",
           "data": {
             "code": "YAML",
             "action": "What next?"
           },
           "data_description": {
-            "code": "To copy. Changes here have no effect.",
-            "action": "\"Apply to the original now\" changes the dashboard immediately. You can take it back at the result."
+            "code": "To copy. Changes here have no effect."
           }
-        },
-        "undo": {
-          "title": "Take back the last change",
-          "description": "Take back this change of the original?\n\n{title}"
         }
       },
       "progress": {
-        "analyzing": "The dashboard is being read. A check counts changes of states for 30 seconds.",
+        "analyzing": "The dashboard is being read.",
         "rewriting": "The new dashboard is being written."
       },
       "create_entry": {
@@ -168,8 +162,7 @@
       },
       "error": {
         "invalid_address": "Enter only the address: lowercase letters, digits, and hyphens.",
-        "original_address": "This is the address of the original. Use another dashboard.",
-        "not_applied": "Not applied, the original has changed in the meantime. Please start the assistant again."
+        "original_address": "This is the address of the original. Use another dashboard."
       },
       "abort": {
         "not_loaded": "The integration is not loaded yet. Try again later.",
@@ -214,15 +207,6 @@
     },
     "project_missing": {
       "message": "The project of this report does not exist any more."
-    },
-    "finding_missing": {
-      "message": "This suggestion does not exist any more. Select \"Check again\" in the report."
-    },
-    "original_changed": {
-      "message": "The original was changed just now. Please try again."
-    },
-    "undo_impossible": {
-      "message": "The last change cannot be taken back, because the view was changed since then."
     }
   },
   "issues": {
@@ -251,9 +235,7 @@
     "group": {
       "options": {
         "error": "Errors",
-        "future": "Future",
-        "load": "Load",
-        "simplify": "Simplification"
+        "future": "Future"
       }
     },
     "certainty": {
@@ -283,37 +265,9 @@
         "same_name": "Two entities with the same name: [name]",
         "device_offline": "Devices without a connection",
         "deprecated": "Deprecated key: [key]",
-        "deprecated_later": "Deprecated as of [version]: [key]",
         "successor": "Successor available: [card]",
         "orphaned": "Project without updates: [card]",
-        "custom_cards_states": "Test additional cards after the update to [version]",
-        "masonry": "Views without sections",
-        "template_load": "Expensive template",
-        "template_load_time": "Expensive template with the time",
-        "history_long": "Long history chart",
-        "filter_load": "Many filter cards",
-        "resource_twice": "Duplicate resource",
-        "resource_unused": "Unused resource",
-        "resource_unused_integration": "Card of an integration is not used",
-        "resource_large": "Large resource",
-        "filter_merge": "Several filters for the same entities",
-        "filter_device": "Filter shows a complete device",
-        "filter_fixed_distribution": "Filter for a short list",
-        "filter_fixed_threshold": "Filter for a short list",
-        "filter_fixed_visibility": "Filter for a short list",
-        "filter_fixed_list": "Filter for a short list",
-        "filter_fixed_tiles": "Filter for a short list",
-        "exclude_useless": "Needless exclude rules",
-        "duplicate_card": "Duplicate card",
-        "single_use": "Additional card with a single use",
-        "single_use_native": "Additional card with a single use",
-        "single_use_integration": "Card of an integration with a single use",
-        "fixed_color": "Fixed colors",
-        "defaults": "Needless default values",
-        "empty_values": "Empty entries",
-        "same_as_entity": "Name or icon set twice",
-        "no_path": "View without an address of its own",
-        "history_shorter": "Long history chart"
+        "custom_cards_states": "Test additional cards after the update to [version]"
       }
     },
     "finding_reason": {
@@ -329,37 +283,9 @@
         "same_name": "Different cards use `[first]` and `[second]`.",
         "device_offline": "Completely unavailable at the moment: [devices]",
         "deprecated": "`[key]` is deprecated (found: [count]). No date for its removal is known.",
-        "deprecated_later": "These keys are marked as deprecated in the development version of [version] (found: [count]). They still work, and no date for their removal is known.",
         "successor": "The project [old] has not changed since [date], and continues as [new].",
         "orphaned": "The project [repository] is archived. It does not get any more fixes.",
-        "custom_cards_states": "As of [version], cards from the Marketplace get their states from a compatibility layer. Affected: [cards]",
-        "masonry": "[count] views use the old layout. It is not deprecated, but sections let you place cards freely.",
-        "template_load": "The template at `[key]` watches [count] entities, and is calculated about [rate] times per minute for every open browser.",
-        "template_load_time": "The template at `[key]` watches [count] entities and the time. It is calculated about [rate] times per minute for every open browser.",
-        "history_long": "The chart loads every single change of the last [hours] hours.",
-        "filter_load": "[count] filter cards look at all [entities] entities after every change. Measured: [rate] changes per minute in the whole system.",
-        "resource_twice": "`[file]` is entered several times, and loaded several times.",
-        "resource_unused": "No dashboard uses a card from `[file]` ([size] kB). The file is loaded anyway.",
-        "resource_unused_integration": "An integration loads `[file]`, but no dashboard uses the card.",
-        "resource_large": "`[file]` has [size] kB, and is loaded when a browser opens the page for the first time.",
-        "filter_merge": "These cards filter the same [count] entities, and only differ in the state.",
-        "filter_device": "The filter lists [count] entities of \"[device]\". The device page has the same list.",
-        "filter_fixed_distribution": "The filter always chooses from the same [count] entities, but calculates after every change in the whole system.",
-        "filter_fixed_threshold": "The filter always chooses from the same [count] entities, but calculates after every change in the whole system.",
-        "filter_fixed_visibility": "The filter always chooses from the same [count] entities, but calculates after every change in the whole system.",
-        "filter_fixed_list": "The filter always finds the same [count] entities.",
-        "filter_fixed_tiles": "The filter always finds the same [count] entities.",
-        "exclude_useless": "[count] of [total] exclude rules match nothing at the moment: `[filter]`",
-        "duplicate_card": "The same card `[card]` is in this view twice.",
-        "single_use": "`[card]` is used only once in all dashboards.",
-        "single_use_native": "`[card]` is used only once in all dashboards.",
-        "single_use_integration": "`[card]` belongs to an integration and is used once.",
-        "fixed_color": "[count] tiles always have the same color. Without it, Home Assistant uses the color of the state.",
-        "defaults": "These entries change nothing, because they are the default: `[keys]` (found: [count])",
-        "empty_values": "Keys without a value: `[keys]` (found: [count])",
-        "same_as_entity": "These entries are the same as for the entity itself: `[keys]` (found: [count])",
-        "no_path": "Without `path`, the link changes as soon as views are moved.",
-        "history_shorter": "The chart loads every single change of the last [hours] hours. At least one entity has no long-term statistics, or the card cannot be replaced automatically."
+        "custom_cards_states": "As of [version], cards from the Marketplace get their states from a compatibility layer. Affected: [cards]"
       }
     },
     "finding_fix": {
@@ -375,56 +301,14 @@
         "same_name": "Check if the same device is meant, and decide on one entity.",
         "device_offline": "Check the devices. If they do not exist any more, delete the cards.",
         "deprecated": "Use `[use]`.",
-        "deprecated_later": "Delete the ones you do not need now. Replace the others with `[use]` after the update to [version].",
         "successor": "Switch to the successor. Uninstall the old project first.",
         "orphaned": "Replace it with a native or a maintained card, before it stops working.",
-        "custom_cards_states": "Check each of these cards after the update.",
-        "masonry": "Switch to sections.",
-        "template_load": "Move the template to a sensor, then it is calculated only once. Or look at less entities.",
-        "template_load_time": "Move the template to a sensor, then it is calculated only once. Or look at less entities.",
-        "history_long": "Use a statistics chart. It only loads one value per hour or day.",
-        "filter_load": "Replace the filters which are listed as replaceable below with native cards.",
-        "resource_twice": "Delete one entry in **Settings > Dashboards > Resources**.",
-        "resource_unused": "Uninstall it in the Marketplace, or delete the resource.",
-        "resource_unused_integration": "Nothing to do. Some integrations have an option to turn off the card.",
-        "resource_large": "Only keep it if the card is important.",
-        "filter_merge": "One card, sorted by state.",
-        "filter_device": "Link to the device page.",
-        "filter_fixed_distribution": "Native distribution card with fixed entities.",
-        "filter_fixed_threshold": "Native entity filter card with the same condition.",
-        "filter_fixed_visibility": "The same cards with fixed entities, only visible in the right state.",
-        "filter_fixed_list": "The same card with fixed entities.",
-        "filter_fixed_tiles": "The same cards with fixed entities.",
-        "exclude_useless": "Delete them if they are not meant for later.",
-        "duplicate_card": "Delete one of them.",
-        "single_use": "Check if a native card is good enough.",
-        "single_use_native": "Try the native card `[native]`.",
-        "single_use_integration": "Keep it. No native card with the same functions is known.",
-        "fixed_color": "Delete `color`.",
-        "defaults": "Delete them.",
-        "empty_values": "Delete them.",
-        "same_as_entity": "Delete them. Later changes of the entity then also apply here.",
-        "no_path": "Add `path`.",
-        "history_shorter": "Shorten it to 24 hours."
+        "custom_cards_states": "Open each of these cards once, and accept this finding afterwards."
       }
     },
     "finding_loss": {
       "options": {
-        "filter_rule_empty": "New matching entities do not appear on their own any more.",
-        "masonry": "The order of the cards stays the same, but their arrangement in columns changes.",
-        "history_long": "Short peaks are only visible as minimum and maximum.",
-        "filter_merge": "Everything in one list.",
-        "filter_device": "One more tap.",
-        "filter_fixed_distribution": "There is no limit any more. Add new entities by hand.",
-        "filter_fixed_threshold": "No sorting by value. Add new entities by hand.",
-        "filter_fixed_visibility": "The order is fixed. Add new entities by hand.",
-        "filter_fixed_list": "The order is fixed. Add new entities by hand.",
-        "filter_fixed_tiles": "The order is fixed. Add new entities by hand.",
-        "exclude_useless": "New entities with these properties are not excluded any more.",
-        "single_use_native": "Depending on the card, some functions are missing.",
-        "fixed_color": "Your own color.",
-        "history_shorter": "Older values are only visible in the history of the entity.",
-        "filter_load": "Only for replaced cards: new devices do not appear on their own any more, sorting by value and limits can be missing."
+        "filter_rule_empty": "New matching entities do not appear on their own any more."
       }
     },
     "question": {
@@ -511,7 +395,6 @@
         "can_hide": "Only visible while the condition of the card is met.",
         "nothing_left": "No card is left here.",
         "badges_stay": "The badges stay at the top of the view.",
-        "whole_view": "Changes the whole view.",
         "more_cards": "And [count] more cards.",
         "popup": "The content opens in the new dashboard.",
         "subview": "The card leads to a new subview.",
@@ -519,7 +402,7 @@
         "alerts_in_card": "The icon is only visible while there is a warning.",
         "alerts_summary": "At the top of the view with the rooms, and only visible while there is a warning.",
         "alerts_page": "A new view at the end of the dashboard with all sensors, sorted by room.",
-        "report_intro": "**Edit** opens the view of the original, ready to be changed. Headings count for the numbers of the cards. The report checks everything again on its own after you have saved.\n\n**Apply to original** makes the change immediately. **Accept** leaves everything as it is, also for later checks."
+        "report_intro": "**Edit** opens the view of the original, ready to be changed. Headings count for the numbers of the cards. The report checks everything again on its own after you have saved.\n\n**Accept** leaves everything as it is, also for later checks."
       }
     },
     "report": {
@@ -530,7 +413,6 @@
         "nothing_to_convert": "There is nothing to convert.",
         "suggestion": "Suggestion",
         "loss": "Loss",
-        "no_loss": "none",
         "effort": "Effort",
         "certainty": "Certainty",
         "source": "Source",
@@ -551,7 +433,6 @@
         "reopen": "Show again",
         "edit": "Edit",
         "show": "View",
-        "resources": "Resources",
         "place_section": "section [number]",
         "place_card": "card [number]",
         "place_badge": "badge [number]",
@@ -559,15 +440,14 @@
         "snooze": "Postpone [days] days",
         "snoozed_until": "Postponed until [date]",
         "note": "Note",
-        "apply": "Apply to original",
-        "apply_confirm": "Apply this suggestion to the original now? You can take it back here in the report.",
-        "applied": "Applied to the original",
-        "undo": "Take back the last change",
-        "undo_confirm": "Take back this change of the original? [title]",
-        "undo_changed": "The view was changed since then, so the last change cannot be taken back automatically any more.",
         "date_format": "%Y-%m-%d",
         "code": "Show YAML to replace",
-        "code_in_dialog": "The integration shows the YAML for each card under **Check or convert a dashboard** > **Solve findings one by one**."
+        "code_in_dialog": "The integration shows the YAML for each card under **Check or convert a dashboard** > **View findings one by one**.",
+        "where": "Place",
+        "now": "Now",
+        "later": "New",
+        "card": "Card",
+        "more_rows": "And [count] more differences."
       }
     },
     "alternative": {
@@ -592,17 +472,9 @@
     },
     "advice": {
       "options": {
+        "matches": "Entities in the card: [before] now, [after] afterwards",
         "wrongly_shown": "The rule should hide this right now, but it is visible: [entities]",
-        "wrongly_hidden": "This should be visible right now, but it is missing: [entities]",
-        "helper": "The prepared sensor only calculates every 5 minutes, and once for all browsers. Create the sensor first, then change the card. A delay of up to 5 minutes is normal.",
-        "no_helper": "The template uses values which only the card knows, so there is no prepared sensor for it.",
-        "filter_replace": "[view] > [card]: replaceable, [count] entities",
-        "filter_template": "[view] > [card]: keep. A template chooses the entities",
-        "filter_group": "[view] > [card]: keep. Finds new devices by area, floor, label, or group",
-        "filter_many": "[view] > [card]: keep, [count] entities are too many for a fixed list. If it is rarely needed, move it to a subview: only the open view calculates",
-        "filter_keep": "[view] > [card]: keep. Native cards cannot do exactly the same as these rules or settings",
-        "used_by": "Used in this dashboard by: [cards]",
-        "used_elsewhere": "This dashboard does not use the file, but another one might."
+        "wrongly_hidden": "This should be visible right now, but it is missing: [entities]"
       }
     },
     "snippet": {
@@ -611,15 +483,13 @@
         "several": "Edit the card, choose **Show code editor**, and replace everything with this YAML. A grid holds the new cards together.",
         "badge": "Edit the badge, choose **Show code editor**, and replace everything with this YAML.",
         "remove": "Delete this card.",
-        "view": "Edit the view, choose **Edit in YAML** in the menu, and replace everything with this YAML.",
-        "helper": "Add this YAML to `configuration.yaml`. If there already is `template:`, only add the lines below it. Restart Home Assistant afterwards."
+        "view": "Edit the view, choose **Edit in YAML** in the menu, and replace everything with this YAML."
       }
     },
     "solution": {
       "options": {
         "next": "Show the next step",
         "back": "Back to the result",
-        "apply": "Apply to the original now",
         "accept": "Leave it and accept"
       }
     }
@@ -648,30 +518,6 @@
         "note": {
           "name": "Note",
           "description": "Appears next to the finding in the report."
-        }
-      }
-    },
-    "apply_finding": {
-      "name": "Apply suggestion to original",
-      "description": "Applies the suggestion of a finding to the original dashboard.",
-      "fields": {
-        "project": {
-          "name": "Project",
-          "description": "ID of the project, as in the button of the report."
-        },
-        "finding": {
-          "name": "Finding",
-          "description": "ID of the finding, as in the button of the report."
-        }
-      }
-    },
-    "undo": {
-      "name": "Take back last change",
-      "description": "Takes back the last change which a suggestion has made to the original dashboard.",
-      "fields": {
-        "project": {
-          "name": "Project",
-          "description": "ID of the project, as in the button of the report."
         }
       }
     }

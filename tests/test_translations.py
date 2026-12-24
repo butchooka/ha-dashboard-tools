@@ -23,6 +23,7 @@ from custom_components.dashboard_tools.const import (
     Status,
 )
 from custom_components.dashboard_tools.convert import Converter
+from custom_components.dashboard_tools.findings import rows_of
 from custom_components.dashboard_tools.neutral import ACTIONS, LOOKS
 from custom_components.dashboard_tools.optimize import optimize
 from custom_components.dashboard_tools.report import (
@@ -31,11 +32,10 @@ from custom_components.dashboard_tools.report import (
     question_title,
 )
 from custom_components.dashboard_tools.rules import Config
-from custom_components.dashboard_tools.store import Acceptance, AppliedChange
+from custom_components.dashboard_tools.store import Acceptance
 from custom_components.dashboard_tools.texts import Texts
 
 from .builders import (
-    PROBLEM_TEMPLATES,
     RULES,
     clean_dashboard,
     clean_home,
@@ -111,18 +111,10 @@ def test_every_option_has_a_text(selector: str, wanted: Any) -> None:
 def test_every_finding_has_its_texts() -> None:
     """Test the findings which the code can create, and that there are no others."""
     code = (FOLDER / "checks.py").read_text(encoding="utf-8")
-    lists = (FOLDER / "lists.py").read_text(encoding="utf-8")
-    keys = set(re.findall(r'(?:Finding\(|_cleanup\(|_resource\()\s*"(\w+)"', code))
-    kinds = re.findall(r'return "(\w+)"(?:, \[| if )', lists)
-    kinds += re.findall(r'else "(\w+)", cards', lists)
-    assert len(kinds) == 5
-    keys |= {f"filter_fixed_{kind}" for kind in kinds}
+    keys = set(re.findall(r'Finding\(\s*"(\w+)"', code))
     keys |= {item["key"] for item in RULES.families["native"].announcements}
-    quoted = set(re.findall(r'"(\w+)"', code))
     known = options("finding_title")
-    assert keys <= known
-    # Some keys depend on a condition.
-    assert known - keys <= quoted
+    assert keys == known
     assert options("finding_reason") == options("finding_fix") == known
     assert options("finding_loss") < known
 
@@ -193,7 +185,9 @@ def test_check_without_gaps(language: str) -> None:
     """Test that no placeholder is left in the texts for a check."""
     source, home = problem_dashboard(), problem_home()
     words = for_dashboards(language)
-    findings = Checker(source, home, RULES, PROBLEM_TEMPLATES).run()
+    findings = Checker(source, home, RULES).run()
+    for item in findings:
+        item.rows = rows_of(source, item)
     result = optimize(source, findings, home, {})
     decisions = decisions_view(result.decisions, words, {})
     accepted, findings = findings[:3], findings[3:]
@@ -208,8 +202,6 @@ def test_check_without_gaps(language: str) -> None:
             (item, Acceptance("Because", "2026-12-24T00:00:00+00:00"))
             for item in accepted
         ],
-        changes=[AppliedChange("Test", "2026-12-24T00:00:00+00:00", [])],
-        can_undo=True,
         refresh="button.refresh",
     )
     own = "\n".join(

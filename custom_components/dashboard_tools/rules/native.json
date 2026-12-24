@@ -629,55 +629,6 @@
       "key": "service_data",
       "use": "data",
       "source": "https://github.com/home-assistant/frontend/blob/20261125.7/src/data/lovelace/config/action.ts"
-    },
-    {
-      "cards": ["tile"],
-      "key": "name",
-      "use": "primary",
-      "since": "2027.1",
-      "source": "https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/cards/types.ts"
-    },
-    {
-      "cards": ["tile"],
-      "key": "hide_state",
-      "use": "secondary",
-      "since": "2027.1",
-      "source": "https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/cards/types.ts"
-    },
-    {
-      "cards": ["tile"],
-      "key": "state_content",
-      "use": "secondary",
-      "since": "2027.1",
-      "source": "https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/cards/types.ts"
-    },
-    {
-      "badges": ["entity"],
-      "key": "name",
-      "use": "label",
-      "since": "2027.1",
-      "source": "https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/badges/types.ts"
-    },
-    {
-      "badges": ["entity"],
-      "key": "show_name",
-      "use": "label",
-      "since": "2027.1",
-      "source": "https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/badges/types.ts"
-    },
-    {
-      "badges": ["entity"],
-      "key": "show_state",
-      "use": "content",
-      "since": "2027.1",
-      "source": "https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/badges/types.ts"
-    },
-    {
-      "badges": ["entity"],
-      "key": "state_content",
-      "use": "content",
-      "since": "2027.1",
-      "source": "https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/badges/types.ts"
     }
   ],
   "announcements": [
