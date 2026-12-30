@@ -11,6 +11,10 @@
     "version": "5.5.0",
     "date": "2026-12-22"
   },
+  "latest": {
+    "version": "5.5.1",
+    "date": "2026-12-30"
+  },
   "source": "https://github.com/piitaya/lovelace-mushroom/tree/main/docs",
   "cards": {
     "custom:mushroom-light-card": {

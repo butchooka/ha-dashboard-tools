@@ -8,6 +8,7 @@
       "kind": "filter",
       "children": "card",
       "checked": "2.9.1",
+      "latest": "2.10.0",
       "keys": ["card", "card_as_row", "card_param", "else", "entities", "entity_ids", "filter", "fire_dom_event", "rename", "show_empty", "sort", "uix_entity_icon_styling", "unique"],
       "defaults": {
         "card_param": "entities",
@@ -70,7 +71,8 @@
       "repository": "RomRider/apexcharts-card"
     },
     "custom:history-explorer-card": {
-      "repository": "alexarch21/history-explorer-card"
+      "repository": "alexarch21/history-explorer-card",
+      "archived": true
     },
     "custom:simple-thermostat": {
       "repository": "nervetattoo/simple-thermostat"
